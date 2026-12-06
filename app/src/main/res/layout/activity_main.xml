@@ -220,8 +220,7 @@
         android:layout_marginTop="8dp"
         android:layout_weight="1"
         android:background="@drawable/bg_glass_list_faint"
-        android:padding="4dp"
-        android:scrollbars="vertical" />
+        android:padding="4dp" />
 
     <TextView
         android:id="@+id/empty_hint"

@@ -87,7 +87,6 @@ dependencies {
     // Xposed/LSPosed API 只在编译期存在，运行时由框架提供 —— 绝对不能打进 apk
     compileOnly fileTree(dir: 'libs', include: ['*.jar'])
     implementation 'androidx.appcompat:appcompat:1.6.1'
-    implementation 'com.google.android.material:material:1.11.0'
     implementation 'androidx.recyclerview:recyclerview:1.1.0'
 }
 
