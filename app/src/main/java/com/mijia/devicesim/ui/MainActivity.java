@@ -1206,39 +1206,6 @@ public class MainActivity extends AppCompatActivity {
         dlg.show();
     }
 
-    /**
-     * 关于：白卡弹窗。第一行是名字/版本，中间是最近一次更新日志，底部 GitHub 整行可点。
-     * 更新日志读 assets/changelog.json 的第一条，文件坏了只降级成「暂无」，不影响主界面。
-     */
-    private void showAbout() {
-        View view = LayoutInflater.from(this).inflate(R.layout.dialog_about, null, false);
-        TextView version = view.findViewById(R.id.about_version);
-        version.setText(getString(R.string.about_version_short, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE));
-        fillChangelog(view.findViewById(R.id.about_log_title), view.findViewById(R.id.about_log_body));
-        TextView url = view.findViewById(R.id.about_repo_url);
-        url.setText(Consts.REPO_URL.replaceFirst("^https?://", ""));
-        TextView upstreamUrl = view.findViewById(R.id.about_upstream_url);
-        upstreamUrl.setText(Consts.UPSTREAM_REPO_URL.replaceFirst("^https?://", ""));
-
-        AlertDialog dlg = new AlertDialog.Builder(this).setView(view).create();
-        view.findViewById(R.id.about_repo_row).setOnClickListener(
-                v -> openUrl(Consts.REPO_URL, R.string.msg_repo_copied));
-        view.findViewById(R.id.about_upstream_row).setOnClickListener(
-                v -> openUrl(Consts.UPSTREAM_REPO_URL, R.string.msg_upstream_copied));
-        view.findViewById(R.id.about_close).setOnClickListener(v -> dlg.dismiss());
-        dlg.setOnShowListener(d -> {
-            Window w = dlg.getWindow();
-            if (w == null) return;
-            // 自定义白卡自带 28dp 圆角，系统那层方角底板必须去掉，宽度交给内容去定
-            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            WindowManager.LayoutParams lp = w.getAttributes();
-            lp.width = WindowManager.LayoutParams.MATCH_PARENT;
-            lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
-            w.setAttributes(lp);
-        });
-        dlg.show();
-    }
-
     private void fillChangelog(TextView title, TextView body) {
         InputStream in = null;
         try {

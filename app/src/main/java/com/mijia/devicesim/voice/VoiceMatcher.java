@@ -446,14 +446,6 @@ public final class VoiceMatcher {
         return phraseLength <= 8 ? 1 : 2;
     }
 
-    private static VoiceRuleStore.Rule longest(List<VoiceRuleStore.Rule> list) {
-        VoiceRuleStore.Rule best = list.get(0);
-        for (VoiceRuleStore.Rule r : list) {
-            if (r.phrase.length() > best.phrase.length()) best = r;
-        }
-        return best;
-    }
-
     /** 保护闸：疑问/否定语气、数字一致、反义词不串；歧义由调用方处理。 */
     private static boolean protectedPass(String text, String phrase) {
         if (blockedTone(text)) return false;

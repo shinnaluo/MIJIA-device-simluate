@@ -54,14 +54,11 @@ public final class DeviceListHook {
     }
 
     private static final String GROUP = "device-list";
-    private static final String GROUP_REGISTRY = "device-registry";
     private static final String GROUP_HOME = "home-dids";
     private static final String GROUP_PLUGIN = "plugin-api";
 
     private static final Set<String> COLLECTION_GETTERS = new HashSet<>(java.util.Arrays.asList(
             "getDeviceList", "getAllDevices", "getDevices", "getDeviceListV2", "getSmartHomeDevices"));
-    private static final Set<String> DID_GETTERS = new HashSet<>(java.util.Arrays.asList(
-            "getDeviceByDid", "getDeviceWithDid", "getDevice"));
     private static final Set<String> HOME_DID_GETTERS = new HashSet<>(java.util.Arrays.asList(
             "getDids", "getAllDids", "getDidsExcludeStatus", "getDefDids"));
 
