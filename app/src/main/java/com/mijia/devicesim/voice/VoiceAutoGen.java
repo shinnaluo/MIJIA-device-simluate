@@ -162,6 +162,14 @@ public final class VoiceAutoGen {
      * （界面进程和米家进程都各自持有一份，来源都是 config.json）。
      */
     public static Result generate(Context ctx) {
+        return generate(ctx, false);
+    }
+
+    /**
+     * @param merge true = 补齐模式：保留当前生效表里的每一条口令，只追加新生成且目标不同的，
+     *              适合「手工调过几条说法，不想被整表覆盖」的场景。
+     */
+    public static Result generate(Context ctx, boolean merge) {
         List<String> notes = new ArrayList<String>();
         List<Rule> all = new ArrayList<Rule>();
         try {
@@ -200,6 +208,20 @@ public final class VoiceAutoGen {
             if (!oldLocal.isEmpty()) {
                 all.addAll(oldLocal);
                 notes.add("保留 " + oldLocal.size() + " 条本地米家转发口令");
+            }
+            if (merge) {
+                int kept = 0;
+                // 旧的规则放前面，去重时「先到先得」，手工改过的说法不会被新生成覆盖
+                List<Rule> old = readOldRules(ctx);
+                for (int i = old.size() - 1; i >= 0; i--) {
+                    Rule r = old.get(i);
+                    if (r.phrase == null || r.phrase.trim().isEmpty()) continue;
+                    all.add(0, r);
+                    kept++;
+                }
+                if (kept > 0) {
+                    notes.add("补齐模式：原有 " + kept + " 条口令全部保留，只追加新生成的");
+                }
             }
         } catch (Throwable t) {
             Log.w(TAG + " 生成异常: " + t);
@@ -478,6 +500,34 @@ public final class VoiceAutoGen {
         }
     }
 
+    /** 读取旧 voice.json 的全部口令（补齐模式用；不区分是否本地转发）。 */
+    private static List<Rule> readOldRules(Context ctx) {
+        List<Rule> out = new ArrayList<Rule>();
+        String json = ConfigChannel.rootFile(VoiceRuleStore.FILE_VOICE);
+        if (json == null) json = ConfigChannel.providerGet(ctx, VoiceRuleStore.CALL_GET_VOICE, null);
+        if (json == null) json = ConfigChannel.mirrorRead(ctx, VoiceRuleStore.MIRROR_VOICE);
+        if (json == null) return out;
+        try {
+            JSONArray arr = new JSONObject(json).optJSONArray("rules");
+            if (arr == null) return out;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject r = arr.optJSONObject(i);
+                if (r == null) continue;
+                JSONObject payload = r.optJSONObject("payload");
+                JSONObject lf = r.optJSONObject("localForward");
+                out.add(new Rule(
+                        r.optString("phrase", ""),
+                        r.optString("service", ""),
+                        r.optString("entityId", ""),
+                        payload == null ? new JSONObject() : payload,
+                        lf));
+            }
+        } catch (Throwable t) {
+            Log.v(TAG + " 读旧口令表失败: " + t);
+        }
+        return out;
+    }
+
     /** 读取旧 voice.json 里带 localForward 的口令，供重新生成时原样保留。 */
     private static List<Rule> readOldLocalRules(Context ctx) {
         List<Rule> out = new ArrayList<>();
@@ -692,7 +742,12 @@ public final class VoiceAutoGen {
 
     /** notesOut 非 null 时带回生成备注（含 v330 口令冲突提示），供界面弹窗展示。 */
     public static int generateAndInstall(Context ctx, List<String> notesOut) {
-        Result r = generate(ctx);
+        return generateAndInstall(ctx, notesOut, false);
+    }
+
+    /** @param merge 见 {@link #generate(Context, boolean)} */
+    public static int generateAndInstall(Context ctx, List<String> notesOut, boolean merge) {
+        Result r = generate(ctx, merge);
         if (notesOut != null && r.notes != null) notesOut.addAll(r.notes);
         if (!r.ok()) {
             Log.w(TAG + " 生成失败，未写入: " + (r.notes.isEmpty() ? "" : r.notes.get(0)));

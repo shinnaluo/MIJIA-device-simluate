@@ -191,9 +191,13 @@ public class VoiceRulesActivity extends AppCompatActivity {
 
         // v428：重新生成会整表覆盖，用户手工调过的口令容易一下全没。
         // 生成前本来就会备份一份，这里把「恢复」也做成一个按钮，别只躺在 files/ 里没人知道。
-        Button btnRestore = button("恢复上一版（生成前自动备份）");
-        btnRestore.setOnClickListener(v -> confirmRestoreBackup());
         LinearLayout restoreBar = new LinearLayout(this);
+        restoreBar.setOrientation(LinearLayout.HORIZONTAL);
+        Button btnMerge = button("补齐缺失口令");
+        btnMerge.setOnClickListener(v -> regenerate(true));
+        Button btnRestore = button("恢复上一版");
+        btnRestore.setOnClickListener(v -> confirmRestoreBackup());
+        restoreBar.addView(btnMerge, weight(1f));
         restoreBar.addView(btnRestore, weight(1f));
         LinearLayout.LayoutParams rsLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1651,17 +1655,25 @@ public class VoiceRulesActivity extends AppCompatActivity {
     }
 
     private void regenerate() {
-        Toasts.show(this, "正在生成，请稍候…");
+        regenerate(false);
+    }
+
+    /**
+     * @param merge true = 补齐模式，保留现有口令只追加新的；false = 整表重新生成
+     */
+    private void regenerate(final boolean merge) {
+        Toasts.show(this, merge ? "正在补齐，请稍候…" : "正在生成，请稍候…");
         new Thread(() -> {
             final int[] n = {-2};
             final List<String> notes = new ArrayList<String>();
             try {
-                n[0] = VoiceAutoGen.generateAndInstall(this, notes);
+                n[0] = VoiceAutoGen.generateAndInstall(this, notes, merge);
             } catch (Throwable ignored) {
             }
             final int count = n[0];
             mUi.post(() -> {
-                String msg = count > 0 ? "已生成 " + count + " 条口令"
+                String msg = count > 0
+                        ? (merge ? "已补齐，共 " + count + " 条口令" : "已生成 " + count + " 条口令")
                         : (count == -1 ? "生成失败：配置未就绪" : "生成失败：没有设备配置");
                 StringBuilder conflicts = new StringBuilder();
                 StringBuilder fixedUp = new StringBuilder();

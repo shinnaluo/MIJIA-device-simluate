@@ -314,6 +314,13 @@ public final class XiaoaiTextHook {
                 sLastHitTs = now;
                 Log.v(TAG + " 命中口令: " + how + " 原文=" + t);
                 record(t, how, rule.service);
+                // v428：模糊命中（同音 / 少字 / 倒装）静默执行，用户不知道被识别成了哪条。
+                // 小爱气泡与 TTS 改不了，用模块自己的 toast 补一句，让用户能立刻纠偏。
+                if (hit.fuzzy()) {
+                    String p = rule.phrase == null ? "" : rule.phrase;
+                    if (p.length() > 18) p = p.substring(0, 18) + "…";
+                    feedbackToast("✓ 识别成「" + p + "」");
+                }
                 // 两条路线并行：① 发 HA（原有）② 本地米家转发（v206）
                 VoiceBridge.fire(sCtx, rule, t);
                 if (rule.hasLocalForward()) {
@@ -330,7 +337,10 @@ public final class XiaoaiTextHook {
             // 记录候选文本，方便真机确认小爱是否走了 TextView（命中前的诊断）
             record(t, "候选文本", "asr-capture");
         } catch (Throwable t2) {
+            // v428：这条链路原来只写 logcat，用户看不到、真机上也不好复现。
+            // 记进诊断流水（OP_ASR），出问题时在「调用日志」里能直接看到原文与异常。
             Log.w(TAG + " onText 异常: " + t2);
+            record(text, "解析异常 " + t2, "asr-error");
         }
     }
 

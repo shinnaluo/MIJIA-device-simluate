@@ -88,6 +88,8 @@ dependencies {
     compileOnly fileTree(dir: 'libs', include: ['*.jar'])
     implementation 'androidx.appcompat:appcompat:1.6.1'
     implementation 'androidx.recyclerview:recyclerview:1.1.0'
+    // 纯 JVM 单测：语音文本归一化这类逻辑不该靠真机验证
+    testImplementation 'junit:junit:4.13.2'
 }
 
 // 发版一键进位：gradle bumpVersion -Psuffix=authfix
