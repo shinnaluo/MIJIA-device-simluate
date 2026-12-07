@@ -370,62 +370,17 @@ public final class VoiceAutoGen {
      * → 序号兜底。改完写回 notes 里，让用户知道哪条被改名了。
      */
     private static void disambiguate(List<Rule> rules, List<String> fixedOut) {
-        Map<String, List<Rule>> byPhrase = new LinkedHashMap<String, List<Rule>>();
+        // v428：算法本体挪到 PhraseDisambiguator（纯函数、可 JVM 单测），这里只负责
+        // 把 Rule 映射成入参、把改名写回。语义与之前逐条一致。
+        List<PhraseDisambiguator.Item> items = new ArrayList<PhraseDisambiguator.Item>();
         for (Rule r : rules) {
-            List<Rule> g = byPhrase.get(r.phrase);
-            if (g == null) {
-                g = new ArrayList<Rule>();
-                byPhrase.put(r.phrase, g);
-            }
-            g.add(r);
+            String raw = r.rawName == null ? "" : r.rawName;
+            String nick = raw.isEmpty() ? "" : nickOf(raw);
+            items.add(new PhraseDisambiguator.Item(r.phrase, raw, nick,
+                    r.entity == null ? "" : haNameOf(r.entity)));
         }
-        Set<String> used = new LinkedHashSet<String>(byPhrase.keySet());
-        for (Map.Entry<String, List<Rule>> e : byPhrase.entrySet()) {
-            List<Rule> group = e.getValue();
-            if (group.size() < 2) continue;
-            Rule keep = null;
-            for (Rule r : group) {
-                String raw = r.rawName;
-                if (raw != null && raw.equals(nickOf(raw))) {
-                    keep = r;
-                    break;
-                }
-            }
-            if (keep == null) keep = group.get(0);
-            int seq = 1;
-            for (Rule r : group) {
-                if (r == keep) continue;
-                String np = null;
-                String raw = r.rawName == null ? "" : r.rawName;
-                String nick = raw.isEmpty() ? "" : nickOf(raw);
-                // 1) 设备全名比简称多出来的那截
-                if (!nick.isEmpty() && !raw.equals(nick) && r.phrase.contains(nick)) {
-                    String cand = r.phrase.replaceFirst(java.util.regex.Pattern.quote(nick),
-                            java.util.regex.Matcher.quoteReplacement(raw));
-                    if (!used.contains(cand)) np = cand;
-                }
-                // 2) 实体功能词
-                if (np == null) {
-                    String label = haNameOf(r.entity);
-                    if (!label.isEmpty() && !r.phrase.contains(label)) {
-                        String cand = r.phrase + label;
-                        if (!used.contains(cand)) np = cand;
-                    }
-                }
-                // 3) 序号兜底
-                if (np == null) {
-                    String cand;
-                    do {
-                        seq++;
-                        cand = r.phrase + seq;
-                    } while (used.contains(cand));
-                    np = cand;
-                }
-                fixedOut.add("「" + r.phrase + "」→「" + np + "」");
-                r.phrase = np;
-                used.add(np);
-            }
-        }
+        fixedOut.addAll(PhraseDisambiguator.disambiguate(items));
+        for (int i = 0; i < rules.size(); i++) rules.get(i).phrase = items.get(i).phrase;
     }
 
     /**

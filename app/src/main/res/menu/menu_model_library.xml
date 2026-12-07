@@ -11,6 +11,9 @@
         android:id="@+id/action_sync_mijia"
         android:title="@string/action_sync_mijia" />
     <item
+        android:id="@+id/action_update_catalog"
+        android:title="@string/action_update_catalog" />
+    <item
         android:id="@+id/action_restore_builtin"
         android:title="@string/action_restore_builtin" />
     <item

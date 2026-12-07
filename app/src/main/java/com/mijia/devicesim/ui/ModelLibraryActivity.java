@@ -43,6 +43,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.mijia.devicesim.R;
 import com.mijia.devicesim.core.Consts;
+import com.mijia.devicesim.core.CatalogUpdater;
 import com.mijia.devicesim.core.DeviceCatalog;
 import com.mijia.devicesim.core.MiotSpec;
 import com.mijia.devicesim.core.SimConfig;
@@ -240,6 +241,7 @@ public class ModelLibraryActivity extends AppCompatActivity {
     public boolean onPrepareOptionsMenu(Menu menu) {
         setMenuEnabled(menu, R.id.action_sync_mijia, !syncing);
         setMenuEnabled(menu, R.id.action_restore_builtin, !syncing);
+        setMenuEnabled(menu, R.id.action_update_catalog, !syncing);
         return super.onPrepareOptionsMenu(menu);
     }
 
@@ -253,6 +255,10 @@ public class ModelLibraryActivity extends AppCompatActivity {
         int id = item.getItemId();
         if (id == R.id.action_sync_mijia) {
             syncCatalog();
+            return true;
+        }
+        if (id == R.id.action_update_catalog) {
+            updateCatalogFromRepo();
             return true;
         }
         if (id == R.id.action_restore_builtin) {
@@ -345,6 +351,35 @@ public class ModelLibraryActivity extends AppCompatActivity {
                 Toasts.show(this, getString(R.string.msg_catalog_synced, ok.models, ok.mijiaVersion));
             });
         }, "catalog-sync").start();
+    }
+
+    /**
+     * 从仓库拉最新目录。机内始终保留 APK 内置那份兜底，所以离线、下载失败、
+     * 远端文件损坏都只是这次更新失败，型号库照旧可用。
+     */
+    private void updateCatalogFromRepo() {
+        if (syncing) return;
+        syncing = true;
+        invalidateOptionsMenu();
+        b.libraryHint.setText("正在从仓库检查设备库…");
+        new Thread(() -> {
+            CatalogUpdater.Result r = CatalogUpdater.update(ModelLibraryActivity.this);
+            runOnUiThread(() -> {
+                syncing = false;
+                if (isFinishing() || isDestroyed()) return;
+                invalidateOptionsMenu();
+                b.libraryHint.setText(r.message);
+                if (!r.ok || r.catalog == null) {
+                    Toasts.show(this, r.message);
+                    return;
+                }
+                selCats.clear();
+                selSubs.clear();
+                selBrands.clear();
+                onCatalogReady(r.catalog);
+                Toasts.show(this, r.message);
+            });
+        }, "catalog-update").start();
     }
 
     /** 删掉同步快照，回到 APK 里打包的那份（发版时由 tools/gen_catalog.mjs 生成）。*/

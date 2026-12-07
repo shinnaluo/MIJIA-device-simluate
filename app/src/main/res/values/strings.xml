@@ -212,6 +212,7 @@
     <string name="msg_catalog_search_empty_scoped">%1$s 里没搜到「%2$s」· 清空筛选再试</string>
     <string name="action_sync_mijia">同步米家目录</string>
     <string name="action_restore_builtin">恢复内置目录</string>
+    <string name="action_update_catalog">从仓库更新设备库</string>
     <string name="msg_catalog_syncing">正在读米家自带的型号目录（约 17MB，几秒）…</string>
     <string name="msg_catalog_synced">已同步 %1$d 个型号（米家 %2$s）</string>
     <string name="msg_catalog_sync_failed">同步失败：%1$s</string>
