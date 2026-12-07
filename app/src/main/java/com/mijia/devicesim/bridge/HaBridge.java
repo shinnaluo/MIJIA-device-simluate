@@ -11,6 +11,8 @@
 package com.mijia.devicesim.bridge;
 
 import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
 
 import com.mijia.devicesim.core.CallLog;
 import com.mijia.devicesim.core.ConfigRepository;
@@ -1270,6 +1272,62 @@ public final class HaBridge {
         } finally {
             close(c);
         }
+    }
+
+    /** 实体选择器回调：list 每项 {entity_id, friendly_name, state}。 */
+    public interface EntityCb {
+        void done(java.util.List<String[]> list, String error);
+    }
+
+    /**
+     * 给「HA 映射 → 实体选择」用：后台拉一次 /api/states，回主线程给实体清单。
+     * 与轮询共用 sBaseUrl / sToken，调用前先 init(ctx) 保证配置已载入。
+     */
+    public static void fetchEntities(final Context ctx, final EntityCb cb) {
+        init(ctx);
+        POOL.execute(new Runnable() {
+            @Override
+            public void run() {
+                final java.util.List<String[]> out = new java.util.ArrayList<String[]>();
+                String err = null;
+                HttpURLConnection conn = null;
+                try {
+                    if (!ready()) {
+                        err = "HA 未配置或未启用：先在首页打开 HA 映射并填地址、令牌";
+                    } else {
+                        conn = open("GET", "/api/states", null);
+                        int code = conn.getResponseCode();
+                        if (code != 200) {
+                            err = "HA 返回 HTTP " + code;
+                        } else {
+                            JSONArray arr = new JSONArray(readAll(conn.getInputStream()));
+                            for (int i = 0; i < arr.length(); i++) {
+                                JSONObject o = arr.optJSONObject(i);
+                                if (o == null) continue;
+                                String id = o.optString("entity_id", "");
+                                if (id.isEmpty()) continue;
+                                JSONObject at = o.optJSONObject("attributes");
+                                String name = at == null ? "" : at.optString("friendly_name", "");
+                                out.add(new String[]{id, name, o.optString("state", "")});
+                            }
+                        }
+                    }
+                } catch (Throwable t) {
+                    err = String.valueOf(t);
+                } finally {
+                    close(conn);
+                }
+                final String e = err;
+                if (cb == null) return;
+                Handler main = new Handler(Looper.getMainLooper());
+                main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        cb.done(out, e);
+                    }
+                });
+            }
+        });
     }
 
     /* ---------- tiny HTTP helper ---------- */
