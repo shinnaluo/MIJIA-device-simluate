@@ -222,6 +222,137 @@ public final class CatalogUpdater {
         }
     }
 
+    /** ts 在 JSON 最前面（gen_catalog 先写 ts），从头部文本里抠出来。*/
+    private static long tsOf(String head) {
+        int i = head.indexOf("\"ts\"");
+        if (i < 0) return 0L;
+        int colon = head.indexOf(':', i);
+        if (colon < 0) return 0L;
+        int end = colon + 1;
+        while (end < head.length() && (head.charAt(end) == ' ' || head.charAt(end) == '\t')) end++;
+        int start = end;
+        while (end < head.length() && Character.isDigit(head.charAt(end))) end++;
+        try {
+            return start == end ? 0L : Long.parseLong(head.substring(start, end));
+        } catch (Throwable t) {
+            return 0L;
+        }
+    }
+
+    /**
+     * 只取远端数据时间戳，既不落盘也不安装 —— 启动时静默检查与健康体检都用它。
+     * 失败（断网、地址错、内容不是 gzip）一律返回 0，调用方当作「没查到」。
+     */
+    public static long remoteStamp(String url) {
+        HttpURLConnection conn = null;
+        try {
+            conn = open(url);
+            if (conn.getResponseCode() != 200) return 0L;
+            StringBuilder head = new StringBuilder();
+            try (InputStream raw = conn.getInputStream();
+                 java.util.zip.GZIPInputStream in = new java.util.zip.GZIPInputStream(raw)) {
+                byte[] buf = new byte[8192];
+                int n;
+                int total = 0;
+                while ((n = in.read(buf)) > 0) {
+                    head.append(new String(buf, 0, n, "UTF-8"));
+                    total += n;
+                    if (total >= 64 * 1024) break;
+                }
+            }
+            return tsOf(head.toString());
+        } catch (Throwable t) {
+            return 0L;
+        } finally {
+            if (conn != null) {
+                try {
+                    conn.disconnect();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    private static final String KEY_REMOTE_TS = "remote_ts";
+    private static final String KEY_CHECK_AT = "check_at";
+    private static final String KEY_CHECK_ON_START = "check_on_start";
+
+    /** 启动时是否自动看一眼仓库（默认开）：只提示不安装，离线无感。*/
+    public static boolean checkOnStart(Context ctx) {
+        try {
+            return ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+                    .getBoolean(KEY_CHECK_ON_START, true);
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    public static void setCheckOnStart(Context ctx, boolean on) {
+        try {
+            ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
+                    .putBoolean(KEY_CHECK_ON_START, on).apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 上次看到的远端 ts（0 = 没查过或查失败），体检和提示文案用，不再走网络。*/
+    public static long knownRemoteTs(Context ctx) {
+        try {
+            return ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+                    .getLong(KEY_REMOTE_TS, 0L);
+        } catch (Throwable t) {
+            return 0L;
+        }
+    }
+
+    public static long lastCheckAt(Context ctx) {
+        try {
+            return ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+                    .getLong(KEY_CHECK_AT, 0L);
+        } catch (Throwable t) {
+            return 0L;
+        }
+    }
+
+    private static void recordCheck(Context ctx, long remoteTs) {
+        try {
+            ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
+                    .putLong(KEY_REMOTE_TS, remoteTs)
+                    .putLong(KEY_CHECK_AT, System.currentTimeMillis())
+                    .apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 静默检查结果：remoteTs 为 0 表示没查到，deltaDays 只在有新版本时才有意义。*/
+    public static final class Check {
+        public final long remoteTs;
+        public final long localTs;
+
+        Check(long remoteTs, long localTs) {
+            this.remoteTs = remoteTs;
+            this.localTs = localTs;
+        }
+
+        public boolean newer() {
+            return remoteTs > 0 && localTs > 0 && remoteTs > localTs;
+        }
+
+        public int behindDays() {
+            if (!newer()) return 0;
+            long d = (remoteTs - localTs) / 86400L;
+            return d <= 0 ? 1 : (int) d;
+        }
+    }
+
+    /** 阻塞，后台线程调用：只比时间戳，不下载安装。*/
+    public static Check quietCheck(Context ctx) {
+        long remote = remoteStamp(sourceUrl(ctx));
+        recordCheck(ctx, remote);
+        DeviceCatalog cur = DeviceCatalog.cached();
+        return new Check(remote, cur == null ? 0L : cur.stamp());
+    }
+
     /** 只读 gzip 头部解出 ts，避免为比较版本把整个目录装进内存两遍。*/
     private static long peekTs(File f) {
         try (java.util.zip.GZIPInputStream in = new java.util.zip.GZIPInputStream(
@@ -231,16 +362,7 @@ public final class CatalogUpdater {
             int n;
             // ts 在 JSON 最前面（gen_catalog 先写 ts），读前 64KB 足够
             while ((n = in.read(buf)) > 0 && bos.size() < (1 << 16)) bos.write(buf, 0, n);
-            String head = bos.toString("UTF-8");
-            int i = head.indexOf("\"ts\"");
-            if (i < 0) return 0L;
-            int colon = head.indexOf(':', i);
-            if (colon < 0) return 0L;
-            int end = colon + 1;
-            while (end < head.length() && (head.charAt(end) == ' ' || head.charAt(end) == '\t')) end++;
-            int start = end;
-            while (end < head.length() && Character.isDigit(head.charAt(end))) end++;
-            return start == end ? 0L : Long.parseLong(head.substring(start, end));
+            return tsOf(bos.toString("UTF-8"));
         } catch (Throwable t) {
             return 0L;
         }

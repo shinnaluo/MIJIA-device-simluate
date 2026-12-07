@@ -17,6 +17,7 @@ import com.mijia.devicesim.core.ConfigChannel;
 import com.mijia.devicesim.core.ConfigRepository;
 import com.mijia.devicesim.core.Consts;
 import com.mijia.devicesim.core.HookReport;
+import com.mijia.devicesim.core.Log;
 import com.mijia.devicesim.core.MiotSpec;
 import com.mijia.devicesim.core.SimConfig;
 import com.mijia.devicesim.core.SimDevice;
@@ -225,6 +226,65 @@ public final class HealthCheck {
             }
             r.checks.add(new Check(fails == 0 ? OK : WARN, "钩子命中",
                     fails == 0 ? "没有失败的钩子点。" : "有 " + fails + " 个钩子点失败，去实时调试看是哪一组。", "debug"));
+        }
+
+        // ⑨ 语音口令指向：批量删除会级联清理，但导入别人的表能把旧设备的口令带回来，
+        //    这种口令喊了不出声也不报错，只能靠体检主动翻出来。
+        try {
+            java.util.Set<String> dids = new java.util.HashSet<String>();
+            for (SimDevice d : cfg.devices) {
+                if (d.did != null) dids.add(d.did);
+            }
+            int dead = 0;
+            int dangling = 0;
+            int total = 0;
+            for (com.mijia.devicesim.voice.VoiceRuleStore.Rule rule
+                    : com.mijia.devicesim.voice.VoiceRuleStore.read(ctx).rules) {
+                total++;
+                if (rule.hasLocalForward()) {
+                    String did = rule.localForward.optString("did", "").trim();
+                    if (!did.isEmpty() && !dids.contains(did)) dead++;
+                }
+                boolean ha = rule.service != null && !rule.service.trim().isEmpty()
+                        && rule.entityId != null && !rule.entityId.trim().isEmpty();
+                if (!ha && !rule.hasLocalForward()) dangling++;
+            }
+            if (dead + dangling > 0) {
+                StringBuilder vb = new StringBuilder();
+                if (dead > 0) vb.append(dead).append(" 条指向已删除的设备");
+                if (dangling > 0) {
+                    if (vb.length() > 0) vb.append("；");
+                    vb.append(dangling).append(" 条既没有 HA 目标也没有本地转发");
+                }
+                r.checks.add(new Check(WARN, "语音口令 " + (dead + dangling) + " 条失效",
+                        vb + "，这些口令喊了不会有动作；到语音页「补齐缺失口令」或逐条删掉。", "voice"));
+            } else if (total > 0) {
+                r.checks.add(new Check(OK, "语音口令", total + " 条口令都指向现有设备。", "voice"));
+            }
+        } catch (Throwable t) {
+            Log.w("语音口令体检失败: " + t);
+        }
+
+        // ⑩ 设备库是不是落后：读启动时静默检查记下的时间戳，体检本身不联网。
+        try {
+            long remote = com.mijia.devicesim.core.CatalogUpdater.knownRemoteTs(ctx);
+            com.mijia.devicesim.core.DeviceCatalog cur
+                    = com.mijia.devicesim.core.DeviceCatalog.cached();
+            long local = cur == null ? 0L : cur.stamp();
+            int models = cur == null ? 0 : cur.size();
+            if (remote > 0 && local > 0 && remote > local) {
+                long days = (remote - local) / 86400L;
+                if (days <= 0) days = 1;
+                r.checks.add(new Check(WARN, "设备库落后 " + days + " 天",
+                        "本机 " + models + " 个型号，仓库里有更新的目录；到设备库页「从仓库更新设备库」即可。",
+                        null));
+            } else if (remote > 0) {
+                r.checks.add(new Check(OK, "设备库", models + " 个型号，已经是仓库最新。", null));
+            } else if (local > 0) {
+                r.checks.add(new Check(OK, "设备库", models + " 个型号（还没查过仓库，离线也能用）。", null));
+            }
+        } catch (Throwable t) {
+            Log.w("设备库体检失败: " + t);
         }
 
         return r;

@@ -242,6 +242,8 @@ public class ModelLibraryActivity extends AppCompatActivity {
         setMenuEnabled(menu, R.id.action_sync_mijia, !syncing);
         setMenuEnabled(menu, R.id.action_restore_builtin, !syncing);
         setMenuEnabled(menu, R.id.action_update_catalog, !syncing);
+        MenuItem onStart = menu.findItem(R.id.action_check_on_start);
+        if (onStart != null) onStart.setChecked(CatalogUpdater.checkOnStart(this));
         return super.onPrepareOptionsMenu(menu);
     }
 
@@ -259,6 +261,13 @@ public class ModelLibraryActivity extends AppCompatActivity {
         }
         if (id == R.id.action_update_catalog) {
             updateCatalogFromRepo();
+            return true;
+        }
+        if (id == R.id.action_check_on_start) {
+            boolean on = !CatalogUpdater.checkOnStart(this);
+            CatalogUpdater.setCheckOnStart(this, on);
+            item.setChecked(on);
+            Toasts.show(this, on ? "已开启：启动时只比时间戳，不自动下载" : "已关闭启动时检查");
             return true;
         }
         if (id == R.id.action_catalog_source) {

@@ -14,6 +14,10 @@
         android:id="@+id/action_update_catalog"
         android:title="@string/action_update_catalog" />
     <item
+        android:id="@+id/action_check_on_start"
+        android:checkable="true"
+        android:title="@string/action_check_on_start" />
+    <item
         android:id="@+id/action_catalog_source"
         android:title="@string/action_catalog_source" />
     <item

@@ -1677,18 +1677,14 @@ public class VoiceRulesActivity extends AppCompatActivity {
             Toasts.show(this, "生成配置失败：" + t.getMessage());
             return;
         }
-        if (oldJson != null && !oldJson.trim().isEmpty()) {
-            try {
-                java.io.FileOutputStream fo = new java.io.FileOutputStream(
-                        new java.io.File(getFilesDir(), "voice.import-backup.json"));
-                try {
-                    fo.write(oldJson.getBytes("UTF-8"));
-                } finally {
-                    fo.close();
-                }
-            } catch (Throwable ignored) {
-            }
+        if (!saveImportBackup(oldJson)) {
+            warnNoBackup(() -> applyImportCsv(json, rows.size() - bad[0], bad[0]));
+            return;
         }
+        applyImportCsv(json, rows.size() - bad[0], bad[0]);
+    }
+
+    private void applyImportCsv(String json, int n, int skipped) {
         boolean ok = VoiceRuleStore.write(this, json);
         if (!ok) {
             Toasts.show(this, "导入失败：配置未就绪");
@@ -1696,10 +1692,45 @@ public class VoiceRulesActivity extends AppCompatActivity {
         }
         VoiceRuleStore.notifyChanged(this);
         render();
-        int n = rows.size() - bad[0];
-        Toasts.show(this, bad[0] > 0
-                ? "已导入 " + n + " 条，跳过 " + bad[0] + " 条参数写坏的行"
+        Toasts.show(this, skipped > 0
+                ? "已导入 " + n + " 条，跳过 " + skipped + " 条参数写坏的行"
                 : "已导入 " + n + " 条口令，喊一句试试");
+    }
+
+    /**
+     * 导入前留一份给「撤销上次导入」。写失败必须让用户知道 ——
+     * 以前这里是 catch(Throwable ignored)，备份没写进去也没人知道，
+     * 结果撤销按钮点了才发现文件是空的。
+     */
+    private boolean saveImportBackup(String old) {
+        if (old == null || old.trim().isEmpty()) return true; // 本来就没有表，无需备份
+        java.io.File f = new java.io.File(getFilesDir(), "voice.import-backup.json");
+        java.io.FileOutputStream fo = null;
+        try {
+            fo = new java.io.FileOutputStream(f);
+            fo.write(old.getBytes("UTF-8"));
+            fo.flush();
+            return f.length() > 0;
+        } catch (Throwable t) {
+            return false;
+        } finally {
+            if (fo != null) {
+                try {
+                    fo.close();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    private void warnNoBackup(final Runnable go) {
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("没有留下备份")
+                .setMessage("导入前的备份写不进应用目录（可能是存储满了）。\n\n"
+                        + "导入之后「撤销上次导入」会不可用，也没法再回到现在这张表。\n仍要导入吗？")
+                .setPositiveButton("仍然导入", (d, w) -> go.run())
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private void startImportVoice() {
@@ -1798,20 +1829,16 @@ public class VoiceRulesActivity extends AppCompatActivity {
                 .show();
     }
 
-    private void doImportVoice(String json) {
-        try {
-            String old = currentVoiceJson();
-            if (old != null && !old.trim().isEmpty()) {
-                java.io.FileOutputStream fo = new java.io.FileOutputStream(
-                        new java.io.File(getFilesDir(), "voice.import-backup.json"));
-                try {
-                    fo.write(old.getBytes("UTF-8"));
-                } finally {
-                    fo.close();
-                }
-            }
-        } catch (Throwable ignored) {
+    private void doImportVoice(final String json) {
+        final String old = currentVoiceJson();
+        if (!saveImportBackup(old)) {
+            warnNoBackup(() -> applyImportVoice(json));
+            return;
         }
+        applyImportVoice(json);
+    }
+
+    private void applyImportVoice(String json) {
         boolean ok = VoiceRuleStore.write(this, json);
         Toasts.show(this, ok ? "指令表已导入，喊一句试试" : "导入失败：配置未就绪");
         if (ok) {

@@ -214,6 +214,7 @@
     <string name="action_restore_builtin">恢复内置目录</string>
     <string name="action_update_catalog">从仓库更新设备库</string>
     <string name="action_catalog_source">设备库更新源</string>
+    <string name="action_check_on_start">启动时检查设备库更新</string>
     <string name="action_restore_previous_config">恢复上一版配置</string>
     <string name="msg_catalog_syncing">正在读米家自带的型号目录（约 17MB，几秒）…</string>
     <string name="msg_catalog_synced">已同步 %1$d 个型号（米家 %2$s）</string>

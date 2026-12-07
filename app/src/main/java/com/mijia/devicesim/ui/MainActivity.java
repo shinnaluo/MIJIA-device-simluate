@@ -51,7 +51,9 @@ import com.mijia.devicesim.BuildConfig;
 import com.mijia.devicesim.R;
 import com.mijia.devicesim.bridge.HaBridge;
 import com.mijia.devicesim.core.ConfigChannel;
+import com.mijia.devicesim.core.CatalogUpdater;
 import com.mijia.devicesim.core.Consts;
+import com.mijia.devicesim.core.DeviceCatalog;
 import com.mijia.devicesim.core.DeviceHistory;
 import com.mijia.devicesim.core.Log;
 import com.mijia.devicesim.core.ProcessRestarter;
@@ -108,6 +110,18 @@ public class MainActivity extends AppCompatActivity {
     private BatchUndo lastUndo;
     /** 一次拖拽开始前的设备顺序；松手时和当前顺序比对，变了就给一条撤销。*/
     private List<SimDevice> dragStartOrder;
+    /** 搜索输入防抖：连续敲字只重建一次列表（设备多时逐字 notifyDataSetChanged 会掉帧）。*/
+    private final android.os.Handler searchUi =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable searchApply = new Runnable() {
+        @Override
+        public void run() {
+            adapter.reload();
+            updateSearchHit();
+        }
+    };
+    /** 设备库静默检查只在本进程跑一次，回到首页不重复发请求。*/
+    private static boolean catalogChecked;
     /** 首页搜索词：只在 reload 时过滤，空串表示不过滤。*/
     private String filter = "";
     /** 顶部三块（状态 / 设备库 / 总开关）是否还摆着；往下翻列表就收起，往上翻再放回来。*/
@@ -210,6 +224,7 @@ public class MainActivity extends AppCompatActivity {
         b.btnOpenMijia.setOnClickListener(v -> openMijiaApp());
         b.btnOpenLibrary.setOnClickListener(v ->
                 startActivity(new Intent(MainActivity.this, ModelLibraryActivity.class)));
+        checkCatalogQuietly();
         b.btnSortName.setOnClickListener(v -> toggleSort(1));
         b.btnSortTime.setOnClickListener(v -> toggleSort(2));
         b.btnSearch.setOnClickListener(v -> {
@@ -228,8 +243,9 @@ public class MainActivity extends AppCompatActivity {
             @Override public void onTextChanged(CharSequence s1, int a, int b2, int c) { }
             @Override public void afterTextChanged(android.text.Editable e) {
                 filter = e == null ? "" : e.toString().trim();
-                adapter.reload();
-                updateSearchHit();
+                // 150ms 内的连续输入合成一次重建；长度短时体感无差别，设备多时不掉帧
+                searchUi.removeCallbacks(searchApply);
+                searchUi.postDelayed(searchApply, 150L);
             }
         });
         b.btnRoom.setOnClickListener(v -> {
@@ -1096,6 +1112,50 @@ public class MainActivity extends AppCompatActivity {
 
     private void toast(String s) {
         Toasts.show(this, s);
+    }
+
+    /**
+     * 启动后静默看一眼设备库有没有新版：只拉头部比时间戳，不下载不安装。
+     * 有新版就在设备库入口挂一行提示，让人知道该点进去了；没网就什么也不做。
+     */
+    private void checkCatalogQuietly() {
+        if (catalogChecked) {
+            showCatalogBadge();
+            return;
+        }
+        if (!CatalogUpdater.checkOnStart(this)) return;
+        // 延后几秒再动：别和首屏加载、钩子装配抢 IO
+        searchUi.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (isFinishing() || isDestroyed()) return;
+                new Thread(() -> {
+                    try {
+                        DeviceCatalog.load(MainActivity.this); // 顺带把本地目录装起来，才能比 ts
+                        CatalogUpdater.quietCheck(MainActivity.this);
+                    } catch (Throwable ignored) {
+                    }
+                    catalogChecked = true;
+                    runOnUiThread(MainActivity.this::showCatalogBadge);
+                }, "catalog-quiet-check").start();
+            }
+        }, 4000L);
+        showCatalogBadge();
+    }
+
+    /** 有新版才显示；已经是最新就把提示收掉，不留一个假的「有新版」。*/
+    private void showCatalogBadge() {
+        if (b == null || isFinishing()) return;
+        long remote = CatalogUpdater.knownRemoteTs(this);
+        DeviceCatalog cur = DeviceCatalog.cached();
+        long local = cur == null ? 0L : cur.stamp();
+        if (remote <= 0 || local <= 0 || remote <= local) {
+            b.libraryBadge.setVisibility(View.GONE);
+            return;
+        }
+        long days = (remote - local) / 86400L;
+        b.libraryBadge.setText(days <= 0 ? "有新版" : "新 " + days + " 天");
+        b.libraryBadge.setVisibility(View.VISIBLE);
     }
 
     /**
