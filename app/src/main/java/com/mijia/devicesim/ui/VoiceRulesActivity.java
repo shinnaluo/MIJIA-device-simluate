@@ -181,8 +181,11 @@ public class VoiceRulesActivity extends AppCompatActivity {
         btnExport.setOnClickListener(v -> startExportVoice());
         Button btnImport = button("导入指令表");
         btnImport.setOnClickListener(v -> startImportVoice());
+        Button btnCsv = button("导出可读表");
+        btnCsv.setOnClickListener(v -> startExportCsv());
         ioBar.addView(btnExport, weight(1f));
         ioBar.addView(btnImport, weight(1f));
+        ioBar.addView(btnCsv, weight(1f));
         LinearLayout.LayoutParams ioLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         ioLp.bottomMargin = dp(10);
@@ -1458,7 +1461,9 @@ public class VoiceRulesActivity extends AppCompatActivity {
 
     private static final int REQ_EXPORT_VOICE = 8801;
     private static final int REQ_IMPORT_VOICE = 8802;
+    private static final int REQ_EXPORT_CSV = 8803;
     private String mPendingVoiceJson;
+    private String mPendingVoiceCsv;
 
     /** 当前生效的 voice.json 原文（root 文件 → Provider → 镜像，和生成器同一套读法）。*/
     private String currentVoiceJson() {
@@ -1492,6 +1497,62 @@ public class VoiceRulesActivity extends AppCompatActivity {
         }
     }
 
+    /**
+     * 导出可读表（CSV）：别人不一定看得懂 voice.json 的 payload 和 2:1 属性键，
+     * 这里摊成「喊什么 / 发什么服务 / 打到哪个实体 / 参数 / 是否本地转发」，用 Excel 或 WPS 打开就能逐行核。
+     * 带 BOM，中文不乱码。
+     */
+    private void startExportCsv() {
+        String json = currentVoiceJson();
+        if (json == null || json.trim().isEmpty()) {
+            Toasts.show(this, "还没有指令表，先点「生成语音指令表」");
+            return;
+        }
+        String csv;
+        try {
+            csv = buildCsv(json);
+        } catch (Throwable t) {
+            Toasts.show(this, "生成表格失败：" + t.getMessage());
+            return;
+        }
+        mPendingVoiceCsv = csv;
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("text/csv");
+        i.putExtra(Intent.EXTRA_TITLE, "mijia-voice-rules-"
+                + new SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(new Date()) + ".csv");
+        try {
+            startActivityForResult(i, REQ_EXPORT_CSV);
+        } catch (Throwable t) {
+            mPendingVoiceCsv = null;
+            Toasts.show(this, "打不开保存窗口：" + t.getMessage());
+        }
+    }
+
+    private String buildCsv(String json) throws Exception {
+        JSONArray rules = new JSONObject(json).optJSONArray("rules");
+        StringBuilder sb = new StringBuilder("\ufeff口令,服务,HA实体,参数,本地转发\n");
+        if (rules != null) {
+            for (int i = 0; i < rules.length(); i++) {
+                JSONObject r = rules.optJSONObject(i);
+                if (r == null) continue;
+                JSONObject payload = r.optJSONObject("payload");
+                JSONObject lf = r.optJSONObject("localForward");
+                sb.append(csvCell(r.optString("phrase", ""))).append(',')
+                        .append(csvCell(r.optString("service", ""))).append(',')
+                        .append(csvCell(r.optString("entityId", ""))).append(',')
+                        .append(csvCell(payload == null ? "" : payload.toString())).append(',')
+                        .append(csvCell(lf == null ? "" : lf.toString())).append('\n');
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String csvCell(String v) {
+        if (v == null) return "";
+        return "\"" + v.replace("\"", "\"\"") + "\"";
+    }
+
     private void startImportVoice() {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -1508,6 +1569,7 @@ public class VoiceRulesActivity extends AppCompatActivity {
         super.onActivityResult(requestCode, resultCode, data);
         if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) {
             if (requestCode == REQ_EXPORT_VOICE) mPendingVoiceJson = null;
+            if (requestCode == REQ_EXPORT_CSV) mPendingVoiceCsv = null;
             return;
         }
         Uri uri = data.getData();
@@ -1517,6 +1579,12 @@ public class VoiceRulesActivity extends AppCompatActivity {
             if (json == null) return;
             boolean ok = UiBackend.writeText(this, uri, json);
             Toasts.show(this, ok ? "指令表已导出，可发给别人改" : "导出失败：写不进这个位置");
+        } else if (requestCode == REQ_EXPORT_CSV) {
+            String csv = mPendingVoiceCsv;
+            mPendingVoiceCsv = null;
+            if (csv == null) return;
+            boolean ok = UiBackend.writeText(this, uri, csv);
+            Toasts.show(this, ok ? "可读表已导出，用 Excel/WPS 打开即可" : "导出失败：写不进这个位置");
         } else if (requestCode == REQ_IMPORT_VOICE) {
             confirmImportVoice(UiBackend.readText(this, uri));
         }

@@ -101,6 +101,8 @@ public class MainActivity extends AppCompatActivity {
     private final Set<String> selected = new HashSet<String>();
     /** 房间视图：列表按 roomName 分组，组标题不可拖。*/
     private boolean roomView = false;
+    /** 首页搜索词：只在 reload 时过滤，空串表示不过滤。*/
+    private String filter = "";
     /** 顶部三块（状态 / 设备库 / 总开关）是否还摆着；往下翻列表就收起，往上翻再放回来。*/
     private boolean topExpanded = true;
     /** 顶部三块的收/放过渡；正在跑时再触发会先取消旧的，别让两次动画互相抢高度。*/
@@ -203,6 +205,24 @@ public class MainActivity extends AppCompatActivity {
                 startActivity(new Intent(MainActivity.this, ModelLibraryActivity.class)));
         b.btnSortName.setOnClickListener(v -> toggleSort(1));
         b.btnSortTime.setOnClickListener(v -> toggleSort(2));
+        b.btnSearch.setOnClickListener(v -> {
+            boolean open = b.searchBox.getVisibility() != View.VISIBLE;
+            b.searchBox.setVisibility(open ? View.VISIBLE : View.GONE);
+            b.btnSearch.setTextColor(ContextCompat.getColor(this, open ? R.color.accent : R.color.ink));
+            if (open) {
+                b.searchBox.requestFocus();
+            } else {
+                b.searchBox.setText("");
+            }
+        });
+        b.searchBox.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s1, int a, int b2, int c) { }
+            @Override public void onTextChanged(CharSequence s1, int a, int b2, int c) { }
+            @Override public void afterTextChanged(android.text.Editable e) {
+                filter = e == null ? "" : e.toString().trim();
+                adapter.reload();
+            }
+        });
         b.btnRoom.setOnClickListener(v -> {
             roomView = !roomView;
             b.btnRoom.setTextColor(ContextCompat.getColor(this, roomView ? R.color.accent : R.color.ink));
@@ -1054,9 +1074,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /** 界面自己收尾的清理（比如删掉没填完的半成品）：写进去就行，别再弹「已保存」打扰。*/
-    private void persistQuiet() {
+    private boolean persistQuiet() {
         resequence();
-        UiBackend.save(this, cfg);
+        return UiBackend.save(this, cfg);
     }
 
     private void toast(String s) {
@@ -1713,6 +1733,62 @@ public class MainActivity extends AppCompatActivity {
 
     /* ---------- 批量操作 ---------- */
 
+    /** 房间组头：整组进批量态，7 台客厅不用手点 7 下。 */
+    private void selectRoom(String room) {
+        if (cfg == null || room == null) return;
+        selectionMode = true;
+        selected.clear();
+        for (SimDevice d : cfg.devices) {
+            String r = d.roomName == null ? "" : d.roomName.trim();
+            if (r.isEmpty()) r = Consts.DEFAULT_ROOM;
+            if (room.equals(r)) selected.add(d.did);
+        }
+        refreshBatchBar();
+        adapter.notifyDataSetChanged();
+        toast("已选中「" + room + "」" + selected.size() + " 台");
+    }
+
+    /** 组头长按：整组改名，也用来把「卧室」并到「主卧」这种同义房间。 */
+    private void renameRoom(final String room) {
+        if (cfg == null || room == null) return;
+        final EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setText(room);
+        input.setSelection(input.getText().length());
+        int n = 0;
+        for (SimDevice d : cfg.devices) {
+            String r = d.roomName == null ? "" : d.roomName.trim();
+            if (r.isEmpty()) r = Consts.DEFAULT_ROOM;
+            if (room.equals(r)) n++;
+        }
+        final int cnt = n;
+        final String from = room;
+        new AlertDialog.Builder(this)
+                .setTitle("重命名房间（" + cnt + " 台）")
+                .setMessage("改成已有房间名即可合并两组，例如把「卧室」改成「主卧」。")
+                .setView(input)
+                .setPositiveButton("确定", (dlg, w) -> {
+                    String to = input.getText().toString().trim();
+                    if (to.isEmpty()) {
+                        toast("房间名不能为空");
+                        return;
+                    }
+                    if (to.equals(from)) return;
+                    for (SimDevice d : cfg.devices) {
+                        String r = d.roomName == null ? "" : d.roomName.trim();
+                        if (r.isEmpty()) r = Consts.DEFAULT_ROOM;
+                        if (from.equals(r)) d.roomName = to;
+                    }
+                    boolean ok = persistQuiet();
+                    refreshStatus();
+                    adapter.reload();
+                    toast(ok ? "「" + from + "」的 " + cnt + " 台已改到「" + to + "」，重启米家后生效"
+                            : "保存失败，房间名没有改");
+                })
+                .setNegativeButton(R.string.action_cancel, null)
+                .show();
+    }
+
     private void enterSelection(String did) {
         selectionMode = true;
         selected.clear();
@@ -1773,9 +1849,10 @@ public class MainActivity extends AppCompatActivity {
                         return;
                     }
                     for (SimDevice dev : list) dev.roomName = room;
-                    persistQuiet();
+                    boolean ok = persistQuiet();
                     refreshStatus();
-                    toast("已把 " + list.size() + " 台改到「" + room + "」，重启米家后生效");
+                    toast(ok ? "已把 " + list.size() + " 台改到「" + room + "」，重启米家后生效"
+                            : "保存失败，房间没有改（检查存储权限）");
                     exitSelection();
                 })
                 .setNegativeButton(R.string.action_cancel, null)
@@ -1789,9 +1866,10 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         for (SimDevice dev : list) dev.enabled = on;
-        persistQuiet();
+        boolean ok = persistQuiet();
         refreshStatus();
-        toast("已" + (on ? "启用" : "停用") + " " + list.size() + " 台，重启米家后生效");
+        toast(ok ? "已" + (on ? "启用" : "停用") + " " + list.size() + " 台，重启米家后生效"
+                : "保存失败，启用状态没有改");
         exitSelection();
     }
 
@@ -1824,20 +1902,13 @@ public class MainActivity extends AppCompatActivity {
     /** 列表行：房间分组标题（device == null）或一台设备。 */
     private static class Row {
         final String header;
+        final String room;
         final SimDevice device;
 
-        Row(String header, SimDevice device) {
+        Row(String header, String room, SimDevice device) {
             this.header = header;
+            this.room = room;
             this.device = device;
-        }
-    }
-
-    private static class HeaderHolder extends RecyclerView.ViewHolder {
-        final TextView text;
-
-        HeaderHolder(TextView t) {
-            super(t);
-            text = t;
         }
     }
 
@@ -1854,6 +1925,7 @@ public class MainActivity extends AppCompatActivity {
                     // 同一房间的设备挨在一起，上百台也不会看花；组标题带台数。
                     LinkedHashMap<String, List<SimDevice>> groups = new LinkedHashMap<String, List<SimDevice>>();
                     for (SimDevice d : cfg.devices) {
+                        if (!matches(d)) continue;
                         String room = d.roomName == null ? "" : d.roomName.trim();
                         if (room.isEmpty()) room = Consts.DEFAULT_ROOM;
                         List<SimDevice> list = groups.get(room);
@@ -1864,11 +1936,14 @@ public class MainActivity extends AppCompatActivity {
                         list.add(d);
                     }
                     for (Map.Entry<String, List<SimDevice>> e : groups.entrySet()) {
-                        rows.add(new Row(e.getKey() + "　" + e.getValue().size() + " 台", null));
-                        for (SimDevice d : e.getValue()) rows.add(new Row(null, d));
+                        rows.add(new Row(e.getKey() + "　" + e.getValue().size() + " 台", e.getKey(), null));
+                        for (SimDevice d : e.getValue()) rows.add(new Row(null, null, d));
                     }
                 } else {
-                    for (SimDevice d : cfg.devices) rows.add(new Row(null, d));
+                    for (SimDevice d : cfg.devices) {
+                        if (!matches(d)) continue;
+                        rows.add(new Row(null, null, d));
+                    }
                 }
             }
             notifyDataSetChanged();
@@ -1881,6 +1956,17 @@ public class MainActivity extends AppCompatActivity {
         void swapRows(int a, int c) {
             if (a < 0 || c < 0 || a >= rows.size() || c >= rows.size()) return;
             Collections.swap(rows, a, c);
+        }
+
+        /** 搜索过滤：名称 / 房间 / 型号 / did 任一包含即算命中。 */
+        private boolean matches(SimDevice d) {
+            if (filter == null || filter.isEmpty()) return true;
+            String q = filter.toLowerCase(java.util.Locale.ROOT);
+            String[] fields = {d.name, d.roomName, d.model, d.did};
+            for (String f : fields) {
+                if (f != null && f.toLowerCase(java.util.Locale.ROOT).indexOf(q) >= 0) return true;
+            }
+            return false;
         }
 
         @Override
@@ -1909,8 +1995,29 @@ public class MainActivity extends AppCompatActivity {
         @Override
         public void onBindViewHolder(@NonNull RecyclerView.ViewHolder h, int position) {
             Row r = rows.get(position);
-            if (h instanceof RowHolder) ((RowHolder) h).bind(r.device);
-            else ((HeaderHolder) h).text.setText(r.header);
+            if (h instanceof RowHolder) {
+                ((RowHolder) h).bind(r.device);
+            } else {
+                HeaderHolder hh = (HeaderHolder) h;
+                hh.room = r.room;
+                hh.text.setText(r.header);
+            }
+        }
+    }
+
+    /** 房间组头：点一下整组进批量，长按改名（可借此把多种写法合并成一个房间）。 */
+    private class HeaderHolder extends RecyclerView.ViewHolder {
+        final TextView text;
+        String room;
+
+        HeaderHolder(TextView t) {
+            super(t);
+            text = t;
+            t.setOnClickListener(v -> selectRoom(room));
+            t.setOnLongClickListener(v -> {
+                renameRoom(room);
+                return true;
+            });
         }
     }
 

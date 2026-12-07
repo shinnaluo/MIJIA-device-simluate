@@ -209,6 +209,23 @@
             android:textColor="@color/ink"
             android:textSize="14sp" />
 
+        <TextView
+            android:id="@+id/btn_search"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@null"
+            android:clickable="true"
+            android:focusable="true"
+            android:foreground="?attr/selectableItemBackgroundBorderless"
+            android:gravity="center_vertical"
+            android:paddingLeft="4dp"
+            android:paddingTop="8dp"
+            android:paddingRight="4dp"
+            android:paddingBottom="8dp"
+            android:text="搜索"
+            android:textColor="@color/ink"
+            android:textSize="14sp" />
+
         <Button
             android:id="@+id/btn_add"
             style="@style/Widget.MijiaSim.Button.Pill"
@@ -232,6 +249,26 @@
       列表块：配色和描边跟编辑页那张表单卡一致（65%→24% 白渐变 + 1dp 高光），
       圆角仍是列表自己的 22dp。大块面压淡后，里面那层半透白行才看得出边界。
     -->
+    <!-- 首页搜索：点计数行「搜索」才展开，只切可见性不重建列表 -->
+    <EditText
+        android:id="@+id/search_box"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:background="@drawable/bg_glass_pill_input"
+        android:hint="搜设备名 / 房间 / 型号 / DID"
+        android:imeOptions="actionSearch"
+        android:inputType="text"
+        android:paddingLeft="14dp"
+        android:paddingTop="8dp"
+        android:paddingRight="14dp"
+        android:paddingBottom="8dp"
+        android:singleLine="true"
+        android:textColor="@color/ink"
+        android:textColorHint="@color/ink_muted"
+        android:textSize="14sp"
+        android:visibility="gone" />
+
     <!-- 批量操作栏：长按设备行菜单里进「多选」后才出现，退出即隐藏 -->
     <LinearLayout
         android:id="@+id/batch_bar"
