@@ -1874,6 +1874,15 @@ public class MainActivity extends AppCompatActivity {
             notifyDataSetChanged();
         }
 
+        /**
+         * 拖拽后同步内部行序。原来只 notifyItemMoved，rows 还是旧顺序，
+         * 一旦滚动触发重新 bind 就会把设备绑到别的行上（房间视图/批量态不拖，走不到这里）。
+         */
+        void swapRows(int a, int c) {
+            if (a < 0 || c < 0 || a >= rows.size() || c >= rows.size()) return;
+            Collections.swap(rows, a, c);
+        }
+
         @Override
         public int getItemViewType(int position) {
             return rows.get(position).device == null ? TYPE_HEADER : 0;
@@ -1995,6 +2004,7 @@ public class MainActivity extends AppCompatActivity {
             int c = to.getAdapterPosition();
             if (a < 0 || c < 0 || a >= cfg.devices.size() || c >= cfg.devices.size()) return false;
             Collections.swap(cfg.devices, a, c);
+            adapter.swapRows(a, c);
             adapter.notifyItemMoved(a, c);
             return true;
         }
