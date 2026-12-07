@@ -73,6 +73,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -95,6 +96,11 @@ public class MainActivity extends AppCompatActivity {
     private SimConfig cfg;
     /** 「新增设备」刚建出来、还没进编辑器的那台半成品 did；编辑器没存就把它清掉。*/
     private String pendingBlankDid;
+    /** 批量操作模式：行改成勾选态，点行不再进编辑。*/
+    private boolean selectionMode = false;
+    private final Set<String> selected = new HashSet<String>();
+    /** 房间视图：列表按 roomName 分组，组标题不可拖。*/
+    private boolean roomView = false;
     /** 顶部三块（状态 / 设备库 / 总开关）是否还摆着；往下翻列表就收起，往上翻再放回来。*/
     private boolean topExpanded = true;
     /** 顶部三块的收/放过渡；正在跑时再触发会先取消旧的，别让两次动画互相抢高度。*/
@@ -197,6 +203,24 @@ public class MainActivity extends AppCompatActivity {
                 startActivity(new Intent(MainActivity.this, ModelLibraryActivity.class)));
         b.btnSortName.setOnClickListener(v -> toggleSort(1));
         b.btnSortTime.setOnClickListener(v -> toggleSort(2));
+        b.btnRoom.setOnClickListener(v -> {
+            roomView = !roomView;
+            b.btnRoom.setTextColor(ContextCompat.getColor(this, roomView ? R.color.accent : R.color.ink));
+            adapter.reload();
+        });
+        b.batchExit.setOnClickListener(v -> exitSelection());
+        b.batchAll.setOnClickListener(v -> {
+            if (cfg == null) return;
+            if (selected.size() == cfg.devices.size()) selected.clear();
+            else for (SimDevice d : cfg.devices) selected.add(d.did);
+            if (selected.isEmpty()) selectionMode = false;
+            refreshBatchBar();
+            adapter.notifyDataSetChanged();
+        });
+        b.batchRoom.setOnClickListener(v -> batchChangeRoom());
+        b.batchOn.setOnClickListener(v -> batchEnable(true));
+        b.batchOff.setOnClickListener(v -> batchEnable(false));
+        b.batchExport.setOnClickListener(v -> batchExport());
         updateSortButtons();   // 开局不排序：两颗都是空闲态，列表就是配置里存的原顺序
 
         // 状态块固定展开、不可折叠（v371 起去掉折叠头与顶部留白），无需读展开偏好。
@@ -424,6 +448,7 @@ public class MainActivity extends AppCompatActivity {
         b.deviceCount.setText("注入 " + valid + "/" + cfg.size());
         b.emptyHint.setVisibility(cfg.size() == 0 ? View.VISIBLE : View.GONE);
         b.emptyHint.setText(getString(R.string.hint_no_device) + (active ? "" : "\n" + getString(R.string.msg_module_inactive)));
+        refreshBatchBar();
     }
 
     /* ---------- 全局开关 ---------- */
@@ -834,6 +859,7 @@ public class MainActivity extends AppCompatActivity {
                 getString(R.string.action_reset_state),
                 "属性历史",
                 "导出此设备配置",
+                "多选（批量操作）",
         };
         new AlertDialog.Builder(this)
                 .setTitle(d.name + "\n" + d.did)
@@ -847,6 +873,8 @@ public class MainActivity extends AppCompatActivity {
                         showHistory(d);
                     } else if (which == 5) {
                         exportDevice(d);
+                    } else if (which == 6) {
+                        enterSelection(d.did);
                     }
                 })
                 .show();
@@ -1683,16 +1711,172 @@ public class MainActivity extends AppCompatActivity {
         applyMerge(planMerge(parsed, false), false);
     }
 
+    /* ---------- 批量操作 ---------- */
+
+    private void enterSelection(String did) {
+        selectionMode = true;
+        selected.clear();
+        if (did != null) selected.add(did);
+        refreshBatchBar();
+        adapter.notifyDataSetChanged();
+    }
+
+    private void exitSelection() {
+        selectionMode = false;
+        selected.clear();
+        refreshBatchBar();
+        adapter.notifyDataSetChanged();
+    }
+
+    private void toggleSelect(String did) {
+        if (did == null) return;
+        if (!selected.remove(did)) selected.add(did);
+        if (selected.isEmpty()) selectionMode = false;
+        refreshBatchBar();
+        adapter.notifyDataSetChanged();
+    }
+
+    private void refreshBatchBar() {
+        if (b == null) return;
+        b.batchBar.setVisibility(selectionMode ? View.VISIBLE : View.GONE);
+        if (!selectionMode) return;
+        b.batchCount.setText("已选 " + selected.size() + " 台");
+        boolean all = cfg != null && !cfg.devices.isEmpty() && selected.size() == cfg.devices.size();
+        b.batchAll.setText(all ? "全不选" : "全选");
+    }
+
+    private List<SimDevice> selectedDevices() {
+        List<SimDevice> out = new ArrayList<SimDevice>();
+        if (cfg == null) return out;
+        for (SimDevice d : cfg.devices) if (selected.contains(d.did)) out.add(d);
+        return out;
+    }
+
+    /** 批量改房间：房间是米家侧分组依据，改完要重启米家才重排。 */
+    private void batchChangeRoom() {
+        final List<SimDevice> list = selectedDevices();
+        if (list.isEmpty()) {
+            toast("先勾选设备");
+            return;
+        }
+        final EditText input = new EditText(this);
+        input.setHint("房间名，例如 主卧");
+        input.setText(list.get(0).roomName == null ? "" : list.get(0).roomName);
+        input.setSelection(input.getText().length());
+        new AlertDialog.Builder(this)
+                .setTitle("批量改房间（" + list.size() + " 台）")
+                .setView(input)
+                .setPositiveButton("确定", (dlg, w) -> {
+                    String room = input.getText().toString().trim();
+                    if (room.isEmpty()) {
+                        toast("房间名不能为空");
+                        return;
+                    }
+                    for (SimDevice dev : list) dev.roomName = room;
+                    persistQuiet();
+                    refreshStatus();
+                    toast("已把 " + list.size() + " 台改到「" + room + "」，重启米家后生效");
+                    exitSelection();
+                })
+                .setNegativeButton(R.string.action_cancel, null)
+                .show();
+    }
+
+    private void batchEnable(boolean on) {
+        final List<SimDevice> list = selectedDevices();
+        if (list.isEmpty()) {
+            toast("先勾选设备");
+            return;
+        }
+        for (SimDevice dev : list) dev.enabled = on;
+        persistQuiet();
+        refreshStatus();
+        toast("已" + (on ? "启用" : "停用") + " " + list.size() + " 台，重启米家后生效");
+        exitSelection();
+    }
+
+    /** 批量导出：只导选中的设备，粘回「导入配置」即按 DID 增量合并。 */
+    private void batchExport() {
+        final List<SimDevice> list = selectedDevices();
+        if (list.isEmpty()) {
+            toast("先勾选设备");
+            return;
+        }
+        try {
+            JSONArray arr = new JSONArray();
+            for (SimDevice d : list) arr.put(d.toJson());
+            JSONObject root = new JSONObject();
+            root.put("devices", arr);
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm == null) {
+                toast("导出失败：拿不到剪贴板");
+                return;
+            }
+            cm.setPrimaryClip(ClipData.newPlainText("米家设备配置", root.toString(2)));
+            toast("已复制 " + list.size() + " 台配置到剪贴板（含令牌）");
+        } catch (Throwable t) {
+            toast("导出失败：" + t.getMessage());
+        }
+    }
+
     /* ---------- 列表 ---------- */
 
-    private class DeviceAdapter extends RecyclerView.Adapter<RowHolder> {
+    /** 列表行：房间分组标题（device == null）或一台设备。 */
+    private static class Row {
+        final String header;
+        final SimDevice device;
 
-        private final List<SimDevice> rows = new ArrayList<>();
+        Row(String header, SimDevice device) {
+            this.header = header;
+            this.device = device;
+        }
+    }
+
+    private static class HeaderHolder extends RecyclerView.ViewHolder {
+        final TextView text;
+
+        HeaderHolder(TextView t) {
+            super(t);
+            text = t;
+        }
+    }
+
+    private class DeviceAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+
+        private static final int TYPE_HEADER = 1;
+        private final List<Row> rows = new ArrayList<Row>();
 
         void reload() {
             rows.clear();
-            rows.addAll(cfg.devices);
+            if (cfg != null) {
+                if (roomView) {
+                    // 房间视图：按 roomName 首次出现的顺序分组，组内沿用配置里的先后。
+                    // 同一房间的设备挨在一起，上百台也不会看花；组标题带台数。
+                    LinkedHashMap<String, List<SimDevice>> groups = new LinkedHashMap<String, List<SimDevice>>();
+                    for (SimDevice d : cfg.devices) {
+                        String room = d.roomName == null ? "" : d.roomName.trim();
+                        if (room.isEmpty()) room = Consts.DEFAULT_ROOM;
+                        List<SimDevice> list = groups.get(room);
+                        if (list == null) {
+                            list = new ArrayList<SimDevice>();
+                            groups.put(room, list);
+                        }
+                        list.add(d);
+                    }
+                    for (Map.Entry<String, List<SimDevice>> e : groups.entrySet()) {
+                        rows.add(new Row(e.getKey() + "　" + e.getValue().size() + " 台", null));
+                        for (SimDevice d : e.getValue()) rows.add(new Row(null, d));
+                    }
+                } else {
+                    for (SimDevice d : cfg.devices) rows.add(new Row(null, d));
+                }
+            }
             notifyDataSetChanged();
+        }
+
+        @Override
+        public int getItemViewType(int position) {
+            return rows.get(position).device == null ? TYPE_HEADER : 0;
         }
 
         @Override
@@ -1702,13 +1886,22 @@ public class MainActivity extends AppCompatActivity {
 
         @NonNull
         @Override
-        public RowHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+        public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            if (viewType == TYPE_HEADER) {
+                TextView t = new TextView(parent.getContext());
+                t.setTextSize(13f);
+                t.setTextColor(ContextCompat.getColor(MainActivity.this, R.color.ink_muted));
+                t.setPadding(dp(18), dp(12), dp(8), dp(4));
+                return new HeaderHolder(t);
+            }
             return new RowHolder(ItemDeviceBinding.inflate(LayoutInflater.from(parent.getContext()), parent, false));
         }
 
         @Override
-        public void onBindViewHolder(@NonNull RowHolder h, int position) {
-            h.bind(rows.get(position));
+        public void onBindViewHolder(@NonNull RecyclerView.ViewHolder h, int position) {
+            Row r = rows.get(position);
+            if (h instanceof RowHolder) ((RowHolder) h).bind(r.device);
+            else ((HeaderHolder) h).text.setText(r.header);
         }
     }
 
@@ -1721,14 +1914,24 @@ public class MainActivity extends AppCompatActivity {
             super(binding.getRoot());
             i = binding;
             i.dragHandle.setOnTouchListener((v, event) -> {
+                // 房间视图里行的位置由房间决定，批量模式下这一行是勾选框，两种情况都不许拖
+                if (roomView || selectionMode) return false;
                 if (event.getActionMasked() == MotionEvent.ACTION_DOWN) touchHelper.startDrag(this);
                 return false;
             });
             i.getRoot().setOnClickListener(v -> {
+                if (selectionMode) {
+                    if (device != null) toggleSelect(device.did);
+                    return;
+                }
                 if (device != null) openEditor(device.did);
             });
             i.getRoot().setOnLongClickListener(v -> {
-                if (device != null) showRowMenu(device);
+                if (selectionMode) {
+                    if (device != null) toggleSelect(device.did);
+                } else if (device != null) {
+                    showRowMenu(device);
+                }
                 return true;
             });
             i.deviceMore.setOnClickListener(v -> {
@@ -1738,6 +1941,7 @@ public class MainActivity extends AppCompatActivity {
 
         void bind(SimDevice d) {
             device = d;
+            boolean picked = selectionMode && selected.contains(d.did);
             i.deviceName.setText(d.name.isEmpty() ? "(未命名)" : d.name);
             i.deviceName.setTextColor(ContextCompat.getColor(MainActivity.this, Labels.typeColorRes(d.type)));
             i.deviceMeta.setText(Labels.meta(MainActivity.this, d));
@@ -1747,6 +1951,17 @@ public class MainActivity extends AppCompatActivity {
                     ? getString(R.string.lbl_online_word) : getString(R.string.lbl_offline_word));
             i.onlineBadge.setTextColor(ContextCompat.getColor(MainActivity.this,
                     d.online ? R.color.accent : R.color.offline));
+
+            // 批量态：拖拽条让位给勾选框，三点与开关收起，避免误触改到单台
+            i.check.setVisibility(selectionMode ? View.VISIBLE : View.GONE);
+            i.check.setText(picked ? "✓" : "○");
+            i.check.setTextColor(ContextCompat.getColor(MainActivity.this,
+                    picked ? R.color.accent : R.color.ink_muted));
+            i.dragHandle.setVisibility(selectionMode || roomView ? View.GONE : View.VISIBLE);
+            i.deviceMore.setVisibility(selectionMode ? View.GONE : View.VISIBLE);
+            i.deviceSwitch.setVisibility(selectionMode ? View.GONE : View.VISIBLE);
+            i.getRoot().setBackgroundResource(picked ? R.drawable.bg_glass_pill_panel : R.drawable.bg_row_input);
+
             i.deviceSwitch.setOnCheckedChangeListener(null);
             i.deviceSwitch.setChecked(d.enabled);
             i.deviceSwitch.setOnCheckedChangeListener((v, checked) -> {
@@ -1773,6 +1988,8 @@ public class MainActivity extends AppCompatActivity {
         @Override
         public boolean onMove(@NonNull RecyclerView rv, @NonNull RecyclerView.ViewHolder from,
                               @NonNull RecyclerView.ViewHolder to) {
+            // 房间视图/批量模式下行与 cfg.devices 不是一一对应，拖拽一律不接
+            if (roomView || selectionMode) return false;
             // recyclerview 1.1.0 里还没有 getBindingAdapterPosition，用当时的等价 API
             int a = from.getAdapterPosition();
             int c = to.getAdapterPosition();
