@@ -57,9 +57,58 @@ public final class CatalogUpdater {
     private CatalogUpdater() {
     }
 
+    /** 用户可在设备库页把更新源指到自己的镜像，存偏好即可，不必重编 APK。*/
+    private static final String PREF = "catalog_updater";
+    private static final String KEY_URL = "source_url";
+
+    public static String sourceUrl(Context ctx) {
+        try {
+            String v = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+                    .getString(KEY_URL, "");
+            if (v != null && v.trim().length() > 0) return v.trim();
+        } catch (Throwable ignored) {
+        }
+        return DEFAULT_URL;
+    }
+
+    /** 传空串 = 恢复默认源。*/
+    public static void setSourceUrl(Context ctx, String url) {
+        String v = url == null ? "" : url.trim();
+        if (!v.isEmpty() && !v.startsWith("https://") && !v.startsWith("http://")) {
+            throw new IllegalArgumentException("更新源要以 http:// 或 https:// 开头");
+        }
+        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
+                .putString(KEY_URL, v).apply();
+    }
+
+    private static final String KEY_ORIGIN = "last_origin";
+
+    /** 当前目录是哪儿来的（内置 / 米家同步 / 仓库），只用于界面上一句话交代，不影响逻辑。*/
+    public static void setLastOrigin(Context ctx, String origin) {
+        try {
+            ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
+                    .putString(KEY_ORIGIN, origin == null ? "" : origin).apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static String lastOrigin(Context ctx) {
+        try {
+            String v = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+                    .getString(KEY_ORIGIN, "");
+            if (v != null && v.length() > 0) return v;
+        } catch (Throwable ignored) {
+        }
+        return DeviceCatalog.hasSyncedCache(ctx) ? "米家同步" : "内置";
+    }
+
+    public static boolean isDefaultSource(Context ctx) {
+        return DEFAULT_URL.equals(sourceUrl(ctx));
+    }
+
     /** 阻塞方法，调用方必须在后台线程跑。*/
     public static Result update(Context ctx) {
-        return update(ctx, DEFAULT_URL);
+        return update(ctx, sourceUrl(ctx));
     }
 
     public static Result update(Context ctx, String url) {

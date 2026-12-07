@@ -101,6 +101,11 @@ public class MainActivity extends AppCompatActivity {
     private final Set<String> selected = new HashSet<String>();
     /** 房间视图：列表按 roomName 分组，组标题不可拖。*/
     private boolean roomView = false;
+    /**
+     * 上一步批量/整组操作的逆操作。批量改房间、批量启停、整组改名都只记"改之前是什么"，
+     * 点一下撤销就原样写回；只保留最近一次，够用且不会让人以为能无限回退。
+     */
+    private BatchUndo lastUndo;
     /** 首页搜索词：只在 reload 时过滤，空串表示不过滤。*/
     private String filter = "";
     /** 顶部三块（状态 / 设备库 / 总开关）是否还摆着；往下翻列表就收起，往上翻再放回来。*/
@@ -241,6 +246,11 @@ public class MainActivity extends AppCompatActivity {
         b.batchOn.setOnClickListener(v -> batchEnable(true));
         b.batchOff.setOnClickListener(v -> batchEnable(false));
         b.batchExport.setOnClickListener(v -> batchExport());
+        b.undoDo.setOnClickListener(v -> doUndo());
+        b.undoClose.setOnClickListener(v -> {
+            lastUndo = null;
+            b.undoBar.setVisibility(View.GONE);
+        });
         updateSortButtons();   // 开局不排序：两颗都是空闲态，列表就是配置里存的原顺序
 
         // 状态块固定展开、不可折叠（v371 起去掉折叠头与顶部留白），无需读展开偏好。
@@ -1774,14 +1784,23 @@ public class MainActivity extends AppCompatActivity {
                         return;
                     }
                     if (to.equals(from)) return;
+                    BatchUndo undo = new BatchUndo("整组改名「" + from + "」→「" + to + "」");
                     for (SimDevice d : cfg.devices) {
                         String r = d.roomName == null ? "" : d.roomName.trim();
                         if (r.isEmpty()) r = Consts.DEFAULT_ROOM;
-                        if (from.equals(r)) d.roomName = to;
+                        if (from.equals(r)) {
+                            undo.renamed = true;
+                            undo.rooms.put(d.did, from);
+                            d.roomName = to;
+                        }
                     }
                     boolean ok = persistQuiet();
                     refreshStatus();
                     adapter.reload();
+                    if (ok && !undo.isEmpty()) {
+                        lastUndo = undo;
+                        showUndoBar();
+                    }
                     toast(ok ? "「" + from + "」的 " + cnt + " 台已改到「" + to + "」，重启米家后生效"
                             : "保存失败，房间名没有改");
                 })
@@ -1848,9 +1867,17 @@ public class MainActivity extends AppCompatActivity {
                         toast("房间名不能为空");
                         return;
                     }
+                    BatchUndo undo = new BatchUndo("批量改房间到「" + room + "」");
+                    for (SimDevice dev : list) {
+                        if (dev.did != null) undo.rooms.put(dev.did, dev.roomName);
+                    }
                     for (SimDevice dev : list) dev.roomName = room;
                     boolean ok = persistQuiet();
                     refreshStatus();
+                    if (ok) {
+                        lastUndo = undo;
+                        showUndoBar();
+                    }
                     toast(ok ? "已把 " + list.size() + " 台改到「" + room + "」，重启米家后生效"
                             : "保存失败，房间没有改（检查存储权限）");
                     exitSelection();
@@ -1865,9 +1892,17 @@ public class MainActivity extends AppCompatActivity {
             toast("先勾选设备");
             return;
         }
+        BatchUndo undo = new BatchUndo("批量" + (on ? "启用" : "停用"));
+        for (SimDevice dev : list) {
+            if (dev.did != null) undo.enabled.put(dev.did, dev.enabled);
+        }
         for (SimDevice dev : list) dev.enabled = on;
         boolean ok = persistQuiet();
         refreshStatus();
+        if (ok) {
+            lastUndo = undo;
+            showUndoBar();
+        }
         toast(ok ? "已" + (on ? "启用" : "停用") + " " + list.size() + " 台，重启米家后生效"
                 : "保存失败，启用状态没有改");
         exitSelection();
@@ -1897,7 +1932,58 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    /** 弹出撤销条。只保留最近一步，所以文案直接写清楚改了什么。*/
+    private void showUndoBar() {
+        if (b == null || lastUndo == null) return;
+        b.undoText.setText("刚改了：" + lastUndo.label + "　点右边可还原");
+        b.undoBar.setVisibility(View.VISIBLE);
+    }
+
+    /** 还原上一步：按 did 把房间名、启用状态写回操作之前，然后落盘。*/
+    private void doUndo() {
+        if (cfg == null || lastUndo == null) {
+            toast("没有可撤销的操作");
+            return;
+        }
+        BatchUndo u = lastUndo;
+        lastUndo = null;
+        b.undoBar.setVisibility(View.GONE);
+        int n = 0;
+        for (SimDevice d : cfg.devices) {
+            if (d.did == null) continue;
+            if (u.rooms.containsKey(d.did)) {
+                d.roomName = u.rooms.get(d.did);
+                n++;
+            }
+            if (u.enabled.containsKey(d.did)) {
+                d.enabled = u.enabled.get(d.did);
+                n++;
+            }
+        }
+        boolean ok = persistQuiet();
+        refreshStatus();
+        adapter.reload();
+        toast(ok ? "已撤销「" + u.label + "」（" + n + " 处改动），重启米家后生效"
+                : "撤销没写进配置：存储读不到，改动会在重启后丢失");
+    }
+
     /* ---------- 列表 ---------- */
+
+    /** 一步可撤销操作：按 did 记下改动前的房间名与启用状态。*/
+    private static final class BatchUndo {
+        final String label;
+        final Map<String, String> rooms = new HashMap<String, String>();
+        final Map<String, Boolean> enabled = new HashMap<String, Boolean>();
+        boolean renamed;
+
+        BatchUndo(String label) {
+            this.label = label;
+        }
+
+        boolean isEmpty() {
+            return rooms.isEmpty() && enabled.isEmpty();
+        }
+    }
 
     /** 列表行：房间分组标题（device == null）或一台设备。 */
     private static class Row {
@@ -1935,9 +2021,25 @@ public class MainActivity extends AppCompatActivity {
                         }
                         list.add(d);
                     }
-                    for (Map.Entry<String, List<SimDevice>> e : groups.entrySet()) {
-                        rows.add(new Row(e.getKey() + "　" + e.getValue().size() + " 台", e.getKey(), null));
-                        for (SimDevice d : e.getValue()) rows.add(new Row(null, null, d));
+                    // 房间视图里拖拽是关掉的，组内顺序没法手动调，所以按名称排 —— 至少是可预期、
+                    // 找设备时能二分定位的；房间本身按台数降序，设备多的房间浮到前面。
+                    java.text.Collator coll = java.text.Collator.getInstance(java.util.Locale.CHINA);
+                    coll.setStrength(java.text.Collator.PRIMARY);
+                    List<Map.Entry<String, List<SimDevice>>> order =
+                            new ArrayList<Map.Entry<String, List<SimDevice>>>(groups.entrySet());
+                    Collections.sort(order, (a, c) -> {
+                        int byCount = c.getValue().size() - a.getValue().size();
+                        return byCount != 0 ? byCount : coll.compare(a.getKey(), c.getKey());
+                    });
+                    for (Map.Entry<String, List<SimDevice>> e : order) {
+                        final List<SimDevice> list = e.getValue();
+                        Collections.sort(list, (x, y) -> {
+                            int byName = coll.compare(nz(x.name), nz(y.name));
+                            if (byName != 0) return byName;
+                            return coll.compare(nz(x.model), nz(y.model));
+                        });
+                        rows.add(new Row(e.getKey() + "　" + list.size() + " 台", e.getKey(), null));
+                        for (SimDevice d : list) rows.add(new Row(null, null, d));
                     }
                 } else {
                     for (SimDevice d : cfg.devices) {
@@ -1956,6 +2058,10 @@ public class MainActivity extends AppCompatActivity {
         void swapRows(int a, int c) {
             if (a < 0 || c < 0 || a >= rows.size() || c >= rows.size()) return;
             Collections.swap(rows, a, c);
+        }
+
+        private String nz(String v) {
+            return v == null ? "" : v;
         }
 
         /** 搜索过滤：名称 / 房间 / 型号 / did 任一包含即算命中。 */

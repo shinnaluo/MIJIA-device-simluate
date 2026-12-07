@@ -39,6 +39,7 @@ import com.mijia.devicesim.core.SimDevice;
 import com.mijia.devicesim.voice.AliasUtil;
 import com.mijia.devicesim.voice.DeviceOrder;
 import com.mijia.devicesim.voice.VoiceAutoGen;
+import com.mijia.devicesim.voice.VoiceCsv;
 import com.mijia.devicesim.voice.VoiceMatcher;
 import com.mijia.devicesim.voice.VoiceRuleStore;
 
@@ -183,9 +184,12 @@ public class VoiceRulesActivity extends AppCompatActivity {
         btnImport.setOnClickListener(v -> startImportVoice());
         Button btnCsv = button("导出可读表");
         btnCsv.setOnClickListener(v -> startExportCsv());
+        Button btnCsvIn = button("导入可读表");
+        btnCsvIn.setOnClickListener(v -> startImportCsv());
         ioBar.addView(btnExport, weight(1f));
         ioBar.addView(btnImport, weight(1f));
         ioBar.addView(btnCsv, weight(1f));
+        ioBar.addView(btnCsvIn, weight(1f));
         LinearLayout.LayoutParams ioLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         ioLp.bottomMargin = dp(10);
@@ -1462,6 +1466,7 @@ public class VoiceRulesActivity extends AppCompatActivity {
     private static final int REQ_EXPORT_VOICE = 8801;
     private static final int REQ_IMPORT_VOICE = 8802;
     private static final int REQ_EXPORT_CSV = 8803;
+    private static final int REQ_IMPORT_CSV = 8804;
     private String mPendingVoiceJson;
     private String mPendingVoiceCsv;
 
@@ -1530,27 +1535,168 @@ public class VoiceRulesActivity extends AppCompatActivity {
     }
 
     private String buildCsv(String json) throws Exception {
-        JSONArray rules = new JSONObject(json).optJSONArray("rules");
-        StringBuilder sb = new StringBuilder("\ufeff口令,服务,HA实体,参数,本地转发\n");
-        if (rules != null) {
-            for (int i = 0; i < rules.length(); i++) {
-                JSONObject r = rules.optJSONObject(i);
-                if (r == null) continue;
-                JSONObject payload = r.optJSONObject("payload");
-                JSONObject lf = r.optJSONObject("localForward");
-                sb.append(csvCell(r.optString("phrase", ""))).append(',')
-                        .append(csvCell(r.optString("service", ""))).append(',')
-                        .append(csvCell(r.optString("entityId", ""))).append(',')
-                        .append(csvCell(payload == null ? "" : payload.toString())).append(',')
-                        .append(csvCell(lf == null ? "" : lf.toString())).append('\n');
-            }
-        }
-        return sb.toString();
+        return VoiceCsv.build(rowsOf(json));
     }
 
-    private static String csvCell(String v) {
-        if (v == null) return "";
-        return "\"" + v.replace("\"", "\"\"") + "\"";
+    /** voice.json 的 rules 摊成可读表的行（payload / localForward 序列化成 JSON 串）。*/
+    private static List<VoiceCsv.Row> rowsOf(String json) throws Exception {
+        List<VoiceCsv.Row> rows = new ArrayList<VoiceCsv.Row>();
+        JSONArray rules = new JSONObject(json).optJSONArray("rules");
+        if (rules == null) return rows;
+        for (int i = 0; i < rules.length(); i++) {
+            JSONObject r = rules.optJSONObject(i);
+            if (r == null) continue;
+            JSONObject payload = r.optJSONObject("payload");
+            JSONObject lf = r.optJSONObject("localForward");
+            rows.add(VoiceCsv.Row.of(
+                    r.optString("phrase", ""),
+                    r.optString("service", ""),
+                    r.optString("entityId", ""),
+                    payload == null || payload.length() == 0 ? "" : payload.toString(),
+                    lf == null || lf.length() == 0 ? "" : lf.toString()));
+        }
+        return rows;
+    }
+
+    /** 可读表的行写回 voice.json：顶层字段（开关、别名、默认指令）一律保留，只换 rules。*/
+    private static String applyRows(String oldJson, List<VoiceCsv.Row> rows, int[] bad) throws Exception {
+        JSONObject root = oldJson == null || oldJson.trim().isEmpty()
+                ? new JSONObject() : new JSONObject(oldJson);
+        JSONArray arr = new JSONArray();
+        for (VoiceCsv.Row r : rows) {
+            if (r == null || r.phrase.trim().isEmpty()) continue;
+            JSONObject o = new JSONObject();
+            o.put("phrase", r.phrase.trim());
+            o.put("service", r.service);
+            o.put("entityId", r.entity);
+            JSONObject payload;
+            if (r.payload.isEmpty() || "null".equals(r.payload)) {
+                payload = new JSONObject();
+            } else {
+                try {
+                    payload = new JSONObject(r.payload);
+                } catch (Throwable t) {
+                    bad[0]++;
+                    continue; // 参数不是合法 JSON 的行不写进去，避免生成一条喊出来必崩的口令
+                }
+            }
+            o.put("payload", payload);
+            if (!r.localForward.isEmpty() && !"null".equals(r.localForward)) {
+                try {
+                    o.put("localForward", new JSONObject(r.localForward));
+                } catch (Throwable t) {
+                    bad[0]++;
+                    continue;
+                }
+            }
+            arr.put(o);
+        }
+        root.put("rules", arr);
+        return root.toString(2);
+    }
+
+    /** 导入可读表：选 CSV 文件，先算差异给人看，确认后才写回。*/
+    private void startImportCsv() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        try {
+            startActivityForResult(i, REQ_IMPORT_CSV);
+        } catch (Throwable t) {
+            Toasts.show(this, "打不开文件选择器：" + t.getMessage());
+        }
+    }
+
+    /** CSV 与现表逐条比对，列出新增/修改/删除再决定是否落盘。*/
+    private void confirmImportCsv(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            Toasts.show(this, "文件是空的");
+            return;
+        }
+        final List<VoiceCsv.Row> rows = VoiceCsv.parse(raw);
+        if (rows.isEmpty()) {
+            Toasts.show(this, "一行口令都没读到：第一列要是「口令」，第二列「服务」，第三列「HA实体」");
+            return;
+        }
+        final String oldJson = currentVoiceJson();
+        VoiceCsv.Diff diff;
+        int bad = 0;
+        int dangling = 0;
+        try {
+            diff = VoiceCsv.compare(rowsOf(oldJson == null ? "" : oldJson), rows);
+            for (VoiceCsv.Row r : rows) {
+                if (r.dangling()) dangling++;
+                if (!r.payload.isEmpty() && !"null".equals(r.payload)) {
+                    try {
+                        new JSONObject(r.payload);
+                    } catch (Throwable t) {
+                        bad++;
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            Toasts.show(this, "比对失败：" + t.getMessage());
+            return;
+        }
+        StringBuilder msg = new StringBuilder(VoiceCsv.describe(diff));
+        if (bad > 0) {
+            msg.append("\n\n有 ").append(bad)
+                    .append(" 条「参数」列不是合法 JSON，这些行会被跳过。");
+        }
+        if (dangling > 0) {
+            msg.append("\n\n有 ").append(dangling)
+                    .append(" 条既没填服务/实体、也没填本地转发，写进去也喊不出动作。");
+        }
+        if (diff.isEmpty() && bad == 0 && dangling == 0) {
+            new androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle("导入可读表")
+                    .setMessage(msg.toString())
+                    .setPositiveButton("知道了", null)
+                    .show();
+            return;
+        }
+        msg.append("\n\n导入会整表覆盖当前 ").append(VoiceRuleStore.read(this).rules.size())
+                .append(" 条口令（开关、别名、默认指令保留）；导入前自动备份一份到 files/voice.import-backup.json。");
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("导入可读表")
+                .setMessage(msg.toString())
+                .setPositiveButton("应用这版", (d, w) -> doImportCsv(oldJson, rows))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void doImportCsv(String oldJson, List<VoiceCsv.Row> rows) {
+        String json;
+        int[] bad = new int[1];
+        try {
+            json = applyRows(oldJson, rows, bad);
+        } catch (Throwable t) {
+            Toasts.show(this, "生成配置失败：" + t.getMessage());
+            return;
+        }
+        if (oldJson != null && !oldJson.trim().isEmpty()) {
+            try {
+                java.io.FileOutputStream fo = new java.io.FileOutputStream(
+                        new java.io.File(getFilesDir(), "voice.import-backup.json"));
+                try {
+                    fo.write(oldJson.getBytes("UTF-8"));
+                } finally {
+                    fo.close();
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        boolean ok = VoiceRuleStore.write(this, json);
+        if (!ok) {
+            Toasts.show(this, "导入失败：配置未就绪");
+            return;
+        }
+        VoiceRuleStore.notifyChanged(this);
+        render();
+        int n = rows.size() - bad[0];
+        Toasts.show(this, bad[0] > 0
+                ? "已导入 " + n + " 条，跳过 " + bad[0] + " 条参数写坏的行"
+                : "已导入 " + n + " 条口令，喊一句试试");
     }
 
     private void startImportVoice() {
@@ -1587,6 +1733,8 @@ public class VoiceRulesActivity extends AppCompatActivity {
             Toasts.show(this, ok ? "可读表已导出，用 Excel/WPS 打开即可" : "导出失败：写不进这个位置");
         } else if (requestCode == REQ_IMPORT_VOICE) {
             confirmImportVoice(UiBackend.readText(this, uri));
+        } else if (requestCode == REQ_IMPORT_CSV) {
+            confirmImportCsv(UiBackend.readText(this, uri));
         }
     }
 

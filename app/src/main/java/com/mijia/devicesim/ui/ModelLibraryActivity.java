@@ -261,6 +261,10 @@ public class ModelLibraryActivity extends AppCompatActivity {
             updateCatalogFromRepo();
             return true;
         }
+        if (id == R.id.action_catalog_source) {
+            showSourceDialog();
+            return true;
+        }
         if (id == R.id.action_restore_builtin) {
             restoreCatalog();
             return true;
@@ -347,10 +351,61 @@ public class ModelLibraryActivity extends AppCompatActivity {
                 selCats.clear();
                 selSubs.clear();
                 selBrands.clear();
+                CatalogUpdater.setLastOrigin(this, "米家同步");
                 onCatalogReady(ok.catalog);
                 Toasts.show(this, getString(R.string.msg_catalog_synced, ok.models, ok.mijiaVersion));
             });
         }, "catalog-sync").start();
+    }
+
+    /**
+     * 更新源不是人人都用我这个 fork：换成自己的镜像、或内网缓存地址时不该要求重编 APK。
+     * 这里弹一个输入框，地址存 SharedPreferences，清空即回默认。
+     */
+    private void showSourceDialog() {
+        String cur = CatalogUpdater.sourceUrl(this);
+        final EditText et = new EditText(this);
+        et.setText(CatalogUpdater.isDefaultSource(this) ? "" : cur);
+        et.setHint(CatalogUpdater.DEFAULT_URL);
+        et.setSingleLine(false);
+        et.setMinLines(2);
+        et.setTextSize(13);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        box.setPadding(pad, pad / 2, pad, 0);
+        box.addView(et, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView tip = new TextView(this);
+        tip.setTextSize(12);
+        tip.setText("留空 = 用默认源。\n默认：" + CatalogUpdater.DEFAULT_URL
+                + "\n要能直接下到 gzip 压缩的 catalog.bin（raw 链接可用）。");
+        tip.setPadding(0, pad / 2, 0, 0);
+        box.addView(tip);
+
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("设备库更新源")
+                .setView(box)
+                .setPositiveButton("保存并更新", (d, w) -> {
+                    try {
+                        CatalogUpdater.setSourceUrl(this, et.getText().toString());
+                    } catch (Throwable t) {
+                        Toasts.show(this, "地址不对：" + t.getMessage());
+                        return;
+                    }
+                    Toasts.show(this, "已切换到 " + (CatalogUpdater.isDefaultSource(this)
+                            ? "默认源" : "自定义源"));
+                    updateCatalogFromRepo();
+                })
+                .setNeutralButton("只用默认源", (d, w) -> {
+                    try {
+                        CatalogUpdater.setSourceUrl(this, "");
+                    } catch (Throwable ignored) {
+                    }
+                    Toasts.show(this, "已恢复默认更新源");
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     /**
@@ -364,6 +419,7 @@ public class ModelLibraryActivity extends AppCompatActivity {
         b.libraryHint.setText("正在从仓库检查设备库…");
         new Thread(() -> {
             CatalogUpdater.Result r = CatalogUpdater.update(ModelLibraryActivity.this);
+            if (r.ok) CatalogUpdater.setLastOrigin(ModelLibraryActivity.this, "仓库");
             runOnUiThread(() -> {
                 syncing = false;
                 if (isFinishing() || isDestroyed()) return;
@@ -413,6 +469,7 @@ public class ModelLibraryActivity extends AppCompatActivity {
                 selCats.clear();
                 selSubs.clear();
                 selBrands.clear();
+                CatalogUpdater.setLastOrigin(this, "内置");
                 onCatalogReady(ok);
                 Toasts.show(this, R.string.msg_catalog_restored);
             });
@@ -551,7 +608,8 @@ public class ModelLibraryActivity extends AppCompatActivity {
             return;
         }
         String date = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date(catalog.stamp() * 1000L));
-        b.libraryHint.setText(getString(R.string.msg_catalog_ready, catalog.size(), date));
+        b.libraryHint.setText(getString(R.string.msg_catalog_ready, catalog.size(), date,
+                CatalogUpdater.lastOrigin(this)));
     }
 
     /* ---------- 分类 / 品牌筛选 ---------- */
