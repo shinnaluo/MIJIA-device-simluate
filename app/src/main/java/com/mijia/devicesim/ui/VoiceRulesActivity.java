@@ -204,8 +204,11 @@ public class VoiceRulesActivity extends AppCompatActivity {
         btnMerge.setOnClickListener(v -> regenerate(true));
         Button btnRestore = button("恢复上一版");
         btnRestore.setOnClickListener(v -> confirmRestoreBackup());
+        Button btnUnImport = button("撤销上次导入");
+        btnUnImport.setOnClickListener(v -> confirmRestoreImportBackup());
         restoreBar.addView(btnMerge, weight(1f));
         restoreBar.addView(btnRestore, weight(1f));
+        restoreBar.addView(btnUnImport, weight(1f));
         LinearLayout.LayoutParams rsLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rsLp.bottomMargin = dp(10);
@@ -1848,6 +1851,45 @@ public class VoiceRulesActivity extends AppCompatActivity {
                 .setPositiveButton("恢复", (d, w) -> {
                     boolean ok = VoiceRuleStore.write(this, json);
                     Toasts.show(this, ok ? "已恢复到上一版" : "恢复失败：配置未就绪");
+                    if (ok) {
+                        VoiceRuleStore.notifyChanged(this);
+                        render();
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /**
+     * 导入（JSON 或 CSV）之前都会留一份 voice.import-backup.json，
+     * 但之前只写不读 —— 导错了只能连 ADB 去捞。这里把那份读回来。
+     */
+    private void confirmRestoreImportBackup() {
+        java.io.File f = new java.io.File(getFilesDir(), "voice.import-backup.json");
+        if (!f.isFile() || f.length() == 0) {
+            Toasts.show(this, "没有导入前的备份：导过一次之后才会有");
+            return;
+        }
+        final String json;
+        int n;
+        try {
+            json = readFileUtf8(f);
+            JSONArray arr = new JSONObject(json).optJSONArray("rules");
+            n = arr == null ? 0 : arr.length();
+        } catch (Throwable t) {
+            Toasts.show(this, "读备份失败：" + t.getMessage());
+            return;
+        }
+        long when = f.lastModified();
+        String time = new SimpleDateFormat("MM-dd HH:mm", Locale.ROOT).format(new Date(when));
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("撤销上次导入")
+                .setMessage("导入前的备份（" + time + "）有 " + n + " 条口令，"
+                        + "会整表覆盖当前 " + VoiceRuleStore.read(this).rules.size() + " 条。\n\n"
+                        + "这份是导入之前的样子；导入之后你手工改的内容会丢。")
+                .setPositiveButton("恢复", (d, w) -> {
+                    boolean ok = VoiceRuleStore.write(this, json);
+                    Toasts.show(this, ok ? "已回到导入前" : "恢复失败：配置未就绪");
                     if (ok) {
                         VoiceRuleStore.notifyChanged(this);
                         render();

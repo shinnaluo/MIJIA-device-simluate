@@ -269,6 +269,18 @@
         android:textSize="14sp"
         android:visibility="gone" />
 
+    <!-- 搜索命中数：有搜索词时才出现，避免列表变了却没个交代 -->
+    <TextView
+        android:id="@+id/search_hit"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingLeft="14dp"
+        android:paddingTop="4dp"
+        android:paddingRight="14dp"
+        android:textColor="@color/ink_muted"
+        android:textSize="12sp"
+        android:visibility="gone" />
+
     <!-- 批量操作栏：长按设备行菜单里进「多选」后才出现，退出即隐藏 -->
     <LinearLayout
         android:id="@+id/batch_bar"
@@ -363,6 +375,15 @@
                 android:layout_marginStart="6dp"
                 android:layout_weight="1"
                 android:text="导出" />
+
+            <Button
+                android:id="@+id/batch_delete"
+                style="@style/Widget.MijiaSim.Button.Pill"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:text="删除" />
         </LinearLayout>
     </LinearLayout>
 

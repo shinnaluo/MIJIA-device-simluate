@@ -386,16 +386,52 @@ public class ModelLibraryActivity extends AppCompatActivity {
         new androidx.appcompat.app.AlertDialog.Builder(this)
                 .setTitle("设备库更新源")
                 .setView(box)
-                .setPositiveButton("保存并更新", (d, w) -> {
+                .setPositiveButton("检查并更新", (d, w) -> {
+                    final String url = et.getText().toString().trim();
+                    final boolean toDefault = url.isEmpty();
                     try {
-                        CatalogUpdater.setSourceUrl(this, et.getText().toString());
+                        // 先只验格式，地址不合法就别白跑一次网络
+                        if (!toDefault) CatalogUpdater.setSourceUrl(this, url);
                     } catch (Throwable t) {
                         Toasts.show(this, "地址不对：" + t.getMessage());
                         return;
                     }
-                    Toasts.show(this, "已切换到 " + (CatalogUpdater.isDefaultSource(this)
-                            ? "默认源" : "自定义源"));
-                    updateCatalogFromRepo();
+                    final String target = toDefault
+                            ? CatalogUpdater.DEFAULT_URL : CatalogUpdater.sourceUrl(this);
+                    Toasts.show(this, "正在检查这个地址…");
+                    new Thread(() -> {
+                        CatalogUpdater.Result pr = CatalogUpdater.probe(ModelLibraryActivity.this, target);
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) return;
+                            if (pr.ok) {
+                                Toasts.show(this, pr.message);
+                                updateCatalogFromRepo();
+                            } else {
+                                // 不通也给个选择：源可能是内网、要走代理，或临时挂了
+                                new androidx.appcompat.app.AlertDialog.Builder(this)
+                                        .setTitle("这个地址取不到设备库")
+                                        .setMessage(pr.message + "\n\n可以稍后再更新；"
+                                                + "要继续用这个源，点「仍然保存」。")
+                                        .setPositiveButton("仍然保存", (d2, w2) -> {
+                                            try {
+                                                CatalogUpdater.setSourceUrl(ModelLibraryActivity.this,
+                                                        toDefault ? "" : url);
+                                                Toasts.show(this, "已保存，稍后再点「从仓库更新设备库」");
+                                            } catch (Throwable ignored) {
+                                            }
+                                        })
+                                        .setNegativeButton("换回原设置", (d2, w2) -> {
+                                            // 上面已写入，这里回滚成原来的地址
+                                            try {
+                                                CatalogUpdater.setSourceUrl(ModelLibraryActivity.this,
+                                                        cur);
+                                            } catch (Throwable ignored) {
+                                            }
+                                        })
+                                        .show();
+                            }
+                        });
+                    }, "catalog-probe").start();
                 })
                 .setNeutralButton("只用默认源", (d, w) -> {
                     try {

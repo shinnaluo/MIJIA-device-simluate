@@ -106,6 +106,8 @@ public class MainActivity extends AppCompatActivity {
      * 点一下撤销就原样写回；只保留最近一次，够用且不会让人以为能无限回退。
      */
     private BatchUndo lastUndo;
+    /** 一次拖拽开始前的设备顺序；松手时和当前顺序比对，变了就给一条撤销。*/
+    private List<SimDevice> dragStartOrder;
     /** 首页搜索词：只在 reload 时过滤，空串表示不过滤。*/
     private String filter = "";
     /** 顶部三块（状态 / 设备库 / 总开关）是否还摆着；往下翻列表就收起，往上翻再放回来。*/
@@ -218,6 +220,7 @@ public class MainActivity extends AppCompatActivity {
                 b.searchBox.requestFocus();
             } else {
                 b.searchBox.setText("");
+                updateSearchHit();
             }
         });
         b.searchBox.addTextChangedListener(new android.text.TextWatcher() {
@@ -226,6 +229,7 @@ public class MainActivity extends AppCompatActivity {
             @Override public void afterTextChanged(android.text.Editable e) {
                 filter = e == null ? "" : e.toString().trim();
                 adapter.reload();
+                updateSearchHit();
             }
         });
         b.btnRoom.setOnClickListener(v -> {
@@ -246,6 +250,7 @@ public class MainActivity extends AppCompatActivity {
         b.batchOn.setOnClickListener(v -> batchEnable(true));
         b.batchOff.setOnClickListener(v -> batchEnable(false));
         b.batchExport.setOnClickListener(v -> batchExport());
+        b.batchDelete.setOnClickListener(v -> batchDelete());
         b.undoDo.setOnClickListener(v -> doUndo());
         b.undoClose.setOnClickListener(v -> {
             lastUndo = null;
@@ -1093,6 +1098,37 @@ public class MainActivity extends AppCompatActivity {
         Toasts.show(this, s);
     }
 
+    /**
+     * 恢复上一版配置：每次保存前都会在私有目录留一份旧内容，
+     * 这里把那份写回去。做的是整表回滚，所以要先把设备数报清楚再确认。
+     */
+    private void restorePreviousConfig() {
+        if (!com.mijia.devicesim.core.ConfigRepository.hasBackup(this)) {
+            toast("还没有上一版：改过设备并保存一次之后就会留一份");
+            return;
+        }
+        long when = com.mijia.devicesim.core.ConfigRepository.backupTime(this);
+        String time = new java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.ROOT)
+                .format(new java.util.Date(when));
+        int now = cfg == null ? 0 : cfg.devices.size();
+        new AlertDialog.Builder(this)
+                .setTitle("恢复上一版配置")
+                .setMessage("上一版备份于 " + time + "。\n\n"
+                        + "恢复会用那份整体替换当前 " + now + " 台设备（房间、开关、别名之外的映射都按旧版），"
+                        + "当前这版会先被存成新的上一版，需要时还能再恢复回来。")
+                .setPositiveButton("恢复", (d, w) -> {
+                    int n = com.mijia.devicesim.core.ConfigRepository.restoreBackup(this);
+                    if (n < 0) {
+                        toast("恢复失败：读不到备份或配置通道不可用");
+                        return;
+                    }
+                    loadAndRefresh();
+                    toast("已恢复上一版（" + n + " 台），重启米家后生效");
+                })
+                .setNegativeButton(R.string.action_cancel, null)
+                .show();
+    }
+
     /* ---------- 菜单 ---------- */
 
     @Override
@@ -1131,6 +1167,10 @@ public class MainActivity extends AppCompatActivity {
         }
         if (id == R.id.menu_import_config) {
             importLauncher.launch("application/json");
+            return true;
+        }
+        if (id == R.id.menu_restore_previous) {
+            restorePreviousConfig();
             return true;
         }
         if (id == R.id.menu_export_config) {
@@ -1932,6 +1972,69 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    /** 搜索命中台数：有词时显示，没有就收起，避免"列表怎么空了"没个交代。*/
+    private void updateSearchHit() {
+        if (b == null) return;
+        if (filter == null || filter.isEmpty()) {
+            b.searchHit.setVisibility(View.GONE);
+            return;
+        }
+        int n = adapter == null ? 0 : adapter.countShown();
+        b.searchHit.setText(n == 0 ? "没搜到「" + filter + "」相关的设备"
+                : "搜到 " + n + " 台（按名称 / 房间 / 型号 / DID 匹配）");
+        b.searchHit.setVisibility(View.VISIBLE);
+    }
+
+    /**
+     * 批量删除：从配置里删掉，并记下原位置，撤销时按原位插回。
+     * 这是唯一会减少设备数的批量操作，所以先把要删的名字亮出来再确认。
+     */
+    private void batchDelete() {
+        final List<SimDevice> list = selectedDevices();
+        if (list.isEmpty()) {
+            toast("先勾选设备");
+            return;
+        }
+        StringBuilder names = new StringBuilder();
+        int show = Math.min(5, list.size());
+        for (int i = 0; i < show; i++) {
+            if (i > 0) names.append("、");
+            names.append(list.get(i).name);
+        }
+        if (list.size() > show) names.append(" 等 ").append(list.size()).append(" 台");
+        final BatchUndo undo = new BatchUndo("批量删除 " + list.size() + " 台");
+        new AlertDialog.Builder(this)
+                .setTitle("删除 " + list.size() + " 台设备")
+                .setMessage("将删除：" + names + "\n\n"
+                        + "删掉的只是模块里的模拟设备配置，米家那边重启后会跟着消失。"
+                        + "删错了可以点「撤销」，也可以到菜单「恢复上一版配置」。")
+                .setPositiveButton("删除", (d, w) -> {
+                    for (SimDevice dev : list) {
+                        int idx = cfg.devices.indexOf(dev);
+                        if (idx < 0) continue;
+                        undo.removed.add(dev);
+                        undo.removedAt.add(idx);
+                        cfg.devices.remove(idx);
+                        // 和单台删除保持一致：状态机复位 + 语音口令/别名一并清掉，
+                        // 否则批量删完会留下一堆指向已不存在设备的死口令
+                        StateBridge.resetDevice(this, dev.did);
+                        VoiceRuleStore.removeForDevice(this, dev.did, dev.name);
+                    }
+                    boolean ok = persistQuiet();
+                    refreshStatus();
+                    adapter.reload();
+                    if (ok) {
+                        lastUndo = undo;
+                        showUndoBar();
+                    }
+                    toast(ok ? "已删除 " + undo.removed.size() + " 台，重启米家后生效"
+                            : "保存失败，设备没有删（配置通道不可用）");
+                    exitSelection();
+                })
+                .setNegativeButton(R.string.action_cancel, null)
+                .show();
+    }
+
     /** 弹出撤销条。只保留最近一步，所以文案直接写清楚改了什么。*/
     private void showUndoBar() {
         if (b == null || lastUndo == null) return;
@@ -1949,6 +2052,20 @@ public class MainActivity extends AppCompatActivity {
         lastUndo = null;
         b.undoBar.setVisibility(View.GONE);
         int n = 0;
+        // 先按原位置把删掉的设备插回去（从后往前插，前面的索引才不会漂）
+        for (int i = u.removed.size() - 1; i >= 0; i--) {
+            SimDevice dev = u.removed.get(i);
+            int at = u.removedAt.get(i);
+            if (at < 0 || at > cfg.devices.size()) at = cfg.devices.size();
+            cfg.devices.add(at, dev);
+            n++;
+        }
+        // 拖拽改过顺序的，整体还原成拖动前的排列
+        if (u.order != null && u.order.size() == cfg.devices.size()) {
+            cfg.devices.clear();
+            cfg.devices.addAll(u.order);
+            n++;
+        }
         for (SimDevice d : cfg.devices) {
             if (d.did == null) continue;
             if (u.rooms.containsKey(d.did)) {
@@ -1963,8 +2080,13 @@ public class MainActivity extends AppCompatActivity {
         boolean ok = persistQuiet();
         refreshStatus();
         adapter.reload();
-        toast(ok ? "已撤销「" + u.label + "」（" + n + " 处改动），重启米家后生效"
-                : "撤销没写进配置：存储读不到，改动会在重启后丢失");
+        if (ok && !u.removed.isEmpty()) {
+            toast("已撤销「" + u.label + "」：设备都已插回原位。\n"
+                    + "但删除时连带清掉的语音口令不会自动回来，需要到语音页「补齐缺失口令」重生成一次。");
+        } else {
+            toast(ok ? "已撤销「" + u.label + "」（" + n + " 处改动），重启米家后生效"
+                    : "撤销没写进配置：存储读不到，改动会在重启后丢失");
+        }
     }
 
     /* ---------- 列表 ---------- */
@@ -1974,6 +2096,11 @@ public class MainActivity extends AppCompatActivity {
         final String label;
         final Map<String, String> rooms = new HashMap<String, String>();
         final Map<String, Boolean> enabled = new HashMap<String, Boolean>();
+        /** 批量删除的设备：撤销时按原位置插回去（越界就放末尾）。*/
+        final List<SimDevice> removed = new ArrayList<SimDevice>();
+        final List<Integer> removedAt = new ArrayList<Integer>();
+        /** 拖拽改变了设备顺序时的原顺序快照。*/
+        List<SimDevice> order;
         boolean renamed;
 
         BatchUndo(String label) {
@@ -2049,6 +2176,13 @@ public class MainActivity extends AppCompatActivity {
                 }
             }
             notifyDataSetChanged();
+        }
+
+        /** 当前列表里实际显示了几台（搜索命中数用，组头不算）。*/
+        int countShown() {
+            int n = 0;
+            for (Row r : rows) if (r.device != null) n++;
+            return n;
         }
 
         /**
@@ -2223,9 +2357,26 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @Override
+        public void onSelectedChanged(RecyclerView.ViewHolder vh, int actionState) {
+            super.onSelectedChanged(vh, actionState);
+            if (actionState == ItemTouchHelper.ACTION_STATE_DRAG) {
+                // 拖之前把顺序拍个快照：松手才发现挪错位置时，还能一键回到拖之前
+                dragStartOrder = cfg == null ? null : new ArrayList<SimDevice>(cfg.devices);
+            }
+        }
+
+        @Override
         public void clearView(@NonNull RecyclerView rv, @NonNull RecyclerView.ViewHolder vh) {
             super.clearView(rv, vh);
             persist();
+            List<SimDevice> before = dragStartOrder;
+            dragStartOrder = null;
+            if (before != null && cfg != null && !before.equals(cfg.devices)) {
+                BatchUndo undo = new BatchUndo("拖拽调整顺序");
+                undo.order = before;
+                lastUndo = undo;
+                showUndoBar();
+            }
             // 手动拖过就是自己排的顺序：排序状态即时作废，两颗按钮回到空闲，别让箭头继续骗人
             if (sortField != 0) {
                 sortField = 0;

@@ -176,6 +176,52 @@ public final class CatalogUpdater {
         }
     }
 
+    /**
+     * 试一下这个地址能不能出设备库：只拉前 64KB 解个数据时间戳，不安装。
+     * 换源时先验一遍，地址写错当场就知道，不用等一整轮下载失败。
+     */
+    public static Result probe(Context ctx, String url) {
+        HttpURLConnection conn = null;
+        File tmp = new File(ctx.getFilesDir(), "catalog.probe");
+        try {
+            conn = open(url);
+            int code = conn.getResponseCode();
+            if (code != 200) {
+                return new Result(false, "这个地址返回 HTTP " + code, 0, 0, null);
+            }
+            try (InputStream in = conn.getInputStream();
+                 FileOutputStream out = new FileOutputStream(tmp)) {
+                byte[] buf = new byte[4096];
+                int n;
+                long total = 0;
+                while ((n = in.read(buf)) > 0) {
+                    out.write(buf, 0, n);
+                    total += n;
+                    if (total >= 64L * 1024) break; // 只要头部够解出 ts
+                }
+            }
+            long ts = peekTs(tmp);
+            if (ts <= 0) {
+                return new Result(false, "能下到文件，但解不出数据时间戳，不像设备库", 0, 0, null);
+            }
+            String when = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.ROOT)
+                    .format(new java.util.Date(ts * 1000L));
+            return new Result(true, "地址可用，远端设备库更新于 " + when, 0, ts, null);
+        } catch (Throwable t) {
+            String m = t.getMessage();
+            if (m == null || m.trim().isEmpty()) m = t.getClass().getSimpleName();
+            return new Result(false, "连不上：" + m, 0, 0, null);
+        } finally {
+            tmp.delete();
+            if (conn != null) {
+                try {
+                    conn.disconnect();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
     /** 只读 gzip 头部解出 ts，避免为比较版本把整个目录装进内存两遍。*/
     private static long peekTs(File f) {
         try (java.util.zip.GZIPInputStream in = new java.util.zip.GZIPInputStream(
