@@ -46,6 +46,7 @@ import com.mijia.devicesim.bridge.HaText;
 import com.mijia.devicesim.bridge.HaBridge;
 import com.mijia.devicesim.bridge.HaEntity;
 import com.mijia.devicesim.bridge.HaRuleProbe;
+import com.mijia.devicesim.bridge.HaSlotFill;
 import com.mijia.devicesim.core.ConfigChannel;
 import com.mijia.devicesim.core.Consts;
 import com.mijia.devicesim.core.DeviceCatalog;
@@ -2152,7 +2153,7 @@ public class DeviceEditActivity extends AppCompatActivity {
                 // v464：剔掉面板上不存在的档（如规格里写了但面板不显示的「Max 档」）后，
                 // 按剩下的档位重算百分比落点，避免两个米家档同一个百分比互相跳
                 if (p.round) {
-                    int mergedCount = HaAutoMapper.refitPercent(p);
+                    int mergedCount = HaSlotFill.refitPercent(p);
                     if (mergedCount > 0) mergedSlots += mergedCount;
                 }
                 // v513：有档改挂到别的实体就写成 caseMap；否则清掉旧 caseMap

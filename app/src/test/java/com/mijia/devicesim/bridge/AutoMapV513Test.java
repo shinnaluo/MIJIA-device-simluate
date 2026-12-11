@@ -64,7 +64,7 @@ public class AutoMapV513Test {
         p.slots.get(0).inferred = true;
         p.slots.get(1).ha = "1档";
         p.slots.get(2).ha = "2档";
-        HaAutoMapper.normalizeGearSlots(p);
+        HaSlotFill.normalizeGearSlots(p);
         assertEquals("1档", p.slots.get(0).ha);
         assertEquals("2档", p.slots.get(1).ha);
         assertEquals("3档", p.slots.get(2).ha);
@@ -77,7 +77,7 @@ public class AutoMapV513Test {
         p.slots.get(0).ha = "1档";
         p.slots.get(1).ha = "2档";
         p.slots.get(2).ha = "3档";
-        HaAutoMapper.normalizeGearSlots(p);
+        HaSlotFill.normalizeGearSlots(p);
         assertEquals("1档", p.slots.get(0).ha);
         assertEquals("3档", p.slots.get(2).ha);
     }

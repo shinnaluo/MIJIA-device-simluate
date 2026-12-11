@@ -1,5 +1,16 @@
 [
   {
+    "label": "v541",
+    "date": "2026-12-11",
+    "items": [
+      "结构拆分第二刀：把槽位填充一族（枚举对表、档位内插、百分比折算与回填、缺失档补推断，22 个方法约 750 行）从 HaAutoMapper 搬到新类 HaSlotFill",
+      "HaAutoMapper 从 3421 行降到 2675 行，只留「这条实体有什么能力 / 该取哪个米家属性 / 最后组装成规则」；值怎么对到格子里全在 HaSlotFill",
+      "Kind 枚举提为 public 供两个类共用；sameFamily 提为包级可见；其余 69 个辅助方法仍保持 private，没有顺手放大可见性",
+      "调用点同步：编辑页的百分比回填改走 HaSlotFill.refitPercent，5 个测试类改为直接引用 HaSlotFill",
+      "行为不变：288 例单测全过，lint 0 error / 201 warning（与 v540 持平）"
+    ]
+  },
+  {
     "label": "v540",
     "date": "2026-12-11",
     "items": [
