@@ -22,9 +22,9 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:paddingLeft="@dimen/space_14"
+        android:paddingStart="@dimen/space_14"
         android:paddingTop="5dp"
-        android:paddingRight="@dimen/space_14">
+        android:paddingEnd="@dimen/space_14">
 
         <!--
           功能栏（v449 重做）：设备总数 + 新增设备（主动作）+ 打开米家（副动作）；
@@ -135,6 +135,7 @@
 
         <!-- 首页搜索：点计数行「搜索」才展开，只切可见性不重建列表 -->
         <EditText
+            android:importantForAutofill="no"
             android:id="@+id/search_box"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -143,9 +144,9 @@
             android:hint="搜设备名 / 房间 / 型号 / DID"
             android:imeOptions="actionSearch"
             android:inputType="text"
-            android:paddingLeft="@dimen/space_14"
+            android:paddingStart="@dimen/space_14"
             android:paddingTop="@dimen/space_8"
-            android:paddingRight="@dimen/space_14"
+            android:paddingEnd="@dimen/space_14"
             android:paddingBottom="@dimen/space_8"
             android:singleLine="true"
             android:textColor="@color/ink"
@@ -158,9 +159,9 @@
             android:id="@+id/search_hit"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:paddingLeft="@dimen/space_14"
+            android:paddingStart="@dimen/space_14"
             android:paddingTop="@dimen/space_4"
-            android:paddingRight="@dimen/space_14"
+            android:paddingEnd="@dimen/space_14"
             android:textColor="@color/ink_muted"
             android:textSize="@dimen/text_12"
             android:visibility="gone" />
@@ -197,9 +198,9 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:background="?attr/selectableItemBackgroundBorderless"
-                    android:paddingLeft="@dimen/space_10"
+                    android:paddingStart="@dimen/space_10"
                     android:paddingTop="@dimen/space_6"
-                    android:paddingRight="@dimen/space_10"
+                    android:paddingEnd="@dimen/space_10"
                     android:paddingBottom="@dimen/space_6"
                     android:text="全选"
                     android:textColor="@color/ink"
@@ -210,9 +211,9 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:background="?attr/selectableItemBackgroundBorderless"
-                    android:paddingLeft="@dimen/space_10"
+                    android:paddingStart="@dimen/space_10"
                     android:paddingTop="@dimen/space_6"
-                    android:paddingRight="@dimen/space_10"
+                    android:paddingEnd="@dimen/space_10"
                     android:paddingBottom="@dimen/space_6"
                     android:text="完成"
                     android:textColor="@color/ink"
@@ -280,9 +281,9 @@
             android:background="@drawable/bg_glass_pill_panel"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingLeft="@dimen/space_12"
+            android:paddingStart="@dimen/space_12"
             android:paddingTop="@dimen/space_6"
-            android:paddingRight="@dimen/space_6"
+            android:paddingEnd="@dimen/space_6"
             android:paddingBottom="@dimen/space_6"
             android:visibility="gone">
 
@@ -299,9 +300,9 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:background="?attr/selectableItemBackgroundBorderless"
-                android:paddingLeft="@dimen/space_10"
+                android:paddingStart="@dimen/space_10"
                 android:paddingTop="@dimen/space_6"
-                android:paddingRight="@dimen/space_10"
+                android:paddingEnd="@dimen/space_10"
                 android:paddingBottom="@dimen/space_6"
                 android:text="撤销"
                 android:textColor="@color/accent_deep"
@@ -313,9 +314,9 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:background="?attr/selectableItemBackgroundBorderless"
-                android:paddingLeft="@dimen/space_10"
+                android:paddingStart="@dimen/space_10"
                 android:paddingTop="@dimen/space_6"
-                android:paddingRight="@dimen/space_10"
+                android:paddingEnd="@dimen/space_10"
                 android:paddingBottom="@dimen/space_6"
                 android:text="×"
                 android:textColor="@color/ink_muted"
@@ -362,9 +363,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingLeft="@dimen/space_14"
+            android:paddingStart="@dimen/space_14"
             android:paddingTop="5dp"
-            android:paddingRight="@dimen/space_14"
+            android:paddingEnd="@dimen/space_14"
             android:paddingBottom="88dp">
 
             <TextView
@@ -398,9 +399,9 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:lineSpacingExtra="3dp"
-                    android:paddingLeft="@dimen/space_16"
+                    android:paddingStart="@dimen/space_16"
                     android:paddingTop="@dimen/space_14"
-                    android:paddingRight="@dimen/space_16"
+                    android:paddingEnd="@dimen/space_16"
                     android:paddingBottom="@dimen/space_14"
                     android:text="@string/status_placeholder"
                     android:textColor="@color/ink"
@@ -414,8 +415,8 @@
                 android:layout_marginTop="@dimen/space_8"
                 android:background="@drawable/bg_glass_pill"
                 android:gravity="center_vertical"
-                android:paddingLeft="@dimen/space_14"
-                android:paddingRight="@dimen/space_14"
+                android:paddingStart="@dimen/space_14"
+                android:paddingEnd="@dimen/space_14"
                 android:text="@string/label_master_switch"
                 android:textColor="@color/ink"
                 android:textSize="@dimen/text_13" />
@@ -450,8 +451,8 @@
                     android:focusable="true"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingLeft="@dimen/space_14"
-                    android:paddingRight="@dimen/space_6">
+                    android:paddingStart="@dimen/space_14"
+                    android:paddingEnd="@dimen/space_6">
 
                     <TextView
                         android:layout_width="0dp"
@@ -473,8 +474,8 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:layout_marginLeft="@dimen/space_14"
-                    android:layout_marginRight="@dimen/space_14"
+                    android:layout_marginStart="@dimen/space_14"
+                    android:layout_marginEnd="@dimen/space_14"
                     android:background="@color/glass_divider" />
 
                 <LinearLayout
@@ -486,8 +487,8 @@
                     android:focusable="true"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingLeft="@dimen/space_14"
-                    android:paddingRight="@dimen/space_6">
+                    android:paddingStart="@dimen/space_14"
+                    android:paddingEnd="@dimen/space_6">
 
                     <TextView
                         android:layout_width="0dp"
@@ -509,8 +510,8 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:layout_marginLeft="@dimen/space_14"
-                    android:layout_marginRight="@dimen/space_14"
+                    android:layout_marginStart="@dimen/space_14"
+                    android:layout_marginEnd="@dimen/space_14"
                     android:background="@color/glass_divider" />
 
                 <LinearLayout
@@ -522,8 +523,8 @@
                     android:focusable="true"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingLeft="@dimen/space_14"
-                    android:paddingRight="@dimen/space_6">
+                    android:paddingStart="@dimen/space_14"
+                    android:paddingEnd="@dimen/space_6">
 
                     <TextView
                         android:layout_width="0dp"
@@ -545,8 +546,8 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:layout_marginLeft="@dimen/space_14"
-                    android:layout_marginRight="@dimen/space_14"
+                    android:layout_marginStart="@dimen/space_14"
+                    android:layout_marginEnd="@dimen/space_14"
                     android:background="@color/glass_divider" />
 
                 <LinearLayout
@@ -558,8 +559,8 @@
                     android:focusable="true"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingLeft="@dimen/space_14"
-                    android:paddingRight="@dimen/space_6">
+                    android:paddingStart="@dimen/space_14"
+                    android:paddingEnd="@dimen/space_6">
 
                     <TextView
                         android:layout_width="0dp"
@@ -581,8 +582,8 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:layout_marginLeft="@dimen/space_14"
-                    android:layout_marginRight="@dimen/space_14"
+                    android:layout_marginStart="@dimen/space_14"
+                    android:layout_marginEnd="@dimen/space_14"
                     android:background="@color/glass_divider" />
 
                 <LinearLayout
@@ -594,8 +595,8 @@
                     android:focusable="true"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingLeft="@dimen/space_14"
-                    android:paddingRight="@dimen/space_6">
+                    android:paddingStart="@dimen/space_14"
+                    android:paddingEnd="@dimen/space_6">
 
                     <TextView
                         android:layout_width="0dp"
@@ -617,8 +618,8 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:layout_marginLeft="@dimen/space_14"
-                    android:layout_marginRight="@dimen/space_14"
+                    android:layout_marginStart="@dimen/space_14"
+                    android:layout_marginEnd="@dimen/space_14"
                     android:background="@color/glass_divider" />
 
                 <LinearLayout
@@ -630,8 +631,8 @@
                     android:focusable="true"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingLeft="@dimen/space_14"
-                    android:paddingRight="@dimen/space_6">
+                    android:paddingStart="@dimen/space_14"
+                    android:paddingEnd="@dimen/space_6">
 
                     <TextView
                         android:layout_width="0dp"
@@ -653,8 +654,8 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:layout_marginLeft="@dimen/space_14"
-                    android:layout_marginRight="@dimen/space_14"
+                    android:layout_marginStart="@dimen/space_14"
+                    android:layout_marginEnd="@dimen/space_14"
                     android:background="@color/glass_divider" />
 
                 <LinearLayout
@@ -666,8 +667,8 @@
                     android:focusable="true"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingLeft="@dimen/space_14"
-                    android:paddingRight="@dimen/space_6">
+                    android:paddingStart="@dimen/space_14"
+                    android:paddingEnd="@dimen/space_6">
 
                     <TextView
                         android:layout_width="0dp"
@@ -689,8 +690,8 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:layout_marginLeft="@dimen/space_14"
-                    android:layout_marginRight="@dimen/space_14"
+                    android:layout_marginStart="@dimen/space_14"
+                    android:layout_marginEnd="@dimen/space_14"
                     android:background="@color/glass_divider" />
 
                 <LinearLayout
@@ -702,8 +703,8 @@
                     android:focusable="true"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingLeft="@dimen/space_14"
-                    android:paddingRight="@dimen/space_6">
+                    android:paddingStart="@dimen/space_14"
+                    android:paddingEnd="@dimen/space_6">
 
                     <TextView
                         android:layout_width="0dp"
@@ -725,8 +726,8 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:layout_marginLeft="@dimen/space_14"
-                    android:layout_marginRight="@dimen/space_14"
+                    android:layout_marginStart="@dimen/space_14"
+                    android:layout_marginEnd="@dimen/space_14"
                     android:background="@color/glass_divider" />
 
                 <LinearLayout
@@ -738,8 +739,8 @@
                     android:focusable="true"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingLeft="@dimen/space_14"
-                    android:paddingRight="@dimen/space_6">
+                    android:paddingStart="@dimen/space_14"
+                    android:paddingEnd="@dimen/space_6">
 
                     <TextView
                         android:layout_width="0dp"
@@ -761,8 +762,8 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:layout_marginLeft="@dimen/space_14"
-                    android:layout_marginRight="@dimen/space_14"
+                    android:layout_marginStart="@dimen/space_14"
+                    android:layout_marginEnd="@dimen/space_14"
                     android:background="@color/glass_divider" />
 
                 <LinearLayout
@@ -774,8 +775,8 @@
                     android:focusable="true"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingLeft="@dimen/space_14"
-                    android:paddingRight="@dimen/space_6">
+                    android:paddingStart="@dimen/space_14"
+                    android:paddingEnd="@dimen/space_6">
 
                     <TextView
                         android:layout_width="0dp"

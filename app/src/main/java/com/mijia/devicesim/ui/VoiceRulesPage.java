@@ -353,7 +353,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         LinearLayout searchBar = new LinearLayout(this);
         searchBar.setOrientation(LinearLayout.HORIZONTAL);
         searchBar.setGravity(Gravity.CENTER_VERTICAL);
-        EditText search = new EditText(this);
+        EditText search = new UiInput(this);
         search.setSingleLine(true);
         search.setTextSize(13);
         search.setTextColor(C_TEXT);
@@ -969,7 +969,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         hint.setPadding(0, dp(6), 0, dp(4));
         c.addView(hint);
 
-        final EditText input = new EditText(this);
+        final EditText input = new UiInput(this);
         input.setTextSize(13);
         input.setTextColor(C_TEXT);
         input.setHintTextColor(C_SUB);
@@ -1249,7 +1249,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
             if (sb.length() > 0) sb.append('\n');
             sb.append(line.trigger).append('=').append(line.target);
         }
-        final EditText input = new EditText(this);
+        final EditText input = new UiInput(this);
         input.setText(sb.toString());
         input.setTextSize(13);
         input.setTextColor(C_TEXT);
@@ -1344,7 +1344,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
             if (sb.length() > 0) sb.append('\n');
             sb.append(line.canon).append('=').append(join(line.vals, ","));
         }
-        final EditText input = new EditText(this);
+        final EditText input = new UiInput(this);
         input.setText(sb.toString());
         input.setTextSize(13);
         input.setTextColor(C_TEXT);
@@ -2115,15 +2115,38 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
             files.add(f);
             labels.add(kinds[i] + " · " + time + " · " + (n < 0 ? "?" : n) + " 条");
         }
+        // v531：先给「撤销上一次改动」一行——改单条、删一条、切开关也算，不必非得有备份文件。
+        final boolean hasUndo = VoiceRuleStore.hasUndo(this);
+        if (hasUndo) {
+            files.add(0, null);
+            labels.add(0, "撤销上一次改动 · " + fmtTime(VoiceRuleStore.undoStamp(this)));
+        }
         if (files.isEmpty()) {
             Toasts.show(this, "还没有备份：生成或导入时会自动留一份");
             return;
         }
         new androidx.appcompat.app.AlertDialog.Builder(this)
                 .setTitle("回退到备份（当前 " + VoiceRuleStore.read(this).rules.size() + " 条）")
-                .setItems(labels.toArray(new String[0]), (d, w) -> confirmRestoreFile(files.get(w), labels.get(w)))
+                .setItems(labels.toArray(new String[0]), (d, w) -> {
+                    if (files.get(w) == null) undoLastChange();
+                    else confirmRestoreFile(files.get(w), labels.get(w));
+                })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+    }
+
+    /** 撤销上一次整表写入：改一条口令、删一条、切总开关都走这条路。*/
+    private void undoLastChange() {
+        int now = VoiceRuleStore.read(this).rules.size();
+        String label = fmtTime(VoiceRuleStore.undoStamp(this));
+        Ui.confirm(host, "撤销上一次改动",
+                "回到 " + label + " 之前那张表（当前 " + now + " 条）。"
+                        + "\n\n只留一步：撤销之后这次改动本身也会一起没了，没法再退回现在这张。",
+                "撤销", () -> {
+                    boolean ok = VoiceRuleStore.undoLast(this);
+                    Toasts.show(this, ok ? "已撤销到 " + label + " 之前" : "撤销失败：没有可回退的快照或配置未就绪");
+                    render();
+                });
     }
 
     private int countRules(java.io.File f) {

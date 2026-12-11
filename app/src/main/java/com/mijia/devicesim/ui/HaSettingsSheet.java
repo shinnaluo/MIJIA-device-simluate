@@ -246,7 +246,7 @@ public final class HaSettingsSheet {
         t.setTextSize(13f);
         t.setPadding(0, dp(10), 0, dp(2));
         box.addView(t);
-        EditText e = new EditText(act);
+        EditText e = new UiInput(act);
         e.setHint(hint);
         e.setInputType(inputType);
         if (value != null) e.setText(value);

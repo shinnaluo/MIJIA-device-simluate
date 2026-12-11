@@ -106,7 +106,6 @@
     <string name="action_reset_state">重置实时状态</string>
 
     <!-- 关于页 -->
-    <string name="about_app_name">米家设备模拟</string>
     <string name="about_subtitle">MIJIA DEVICE SIMLUATE</string>
     <string name="about_version_short">%1$s · versionCode %2$d</string>
     <string name="about_changelog_title">更新日志</string>
@@ -192,7 +191,6 @@
     <string name="lbl_ok">通</string>
     <string name="lbl_fail">不通</string>
     <string name="lbl_devices">模拟设备</string>
-    <string name="lbl_online_word">在线</string>
     <string name="lbl_offline_word">离线</string>
     <string name="lbl_hit_ok">挂上</string>
     <string name="lbl_hit_skip">跳过</string>
@@ -258,6 +256,7 @@
     <string name="msg_detail_no_model">这台设备还没填型号，先去编辑页挑一个</string>
     <string name="title_detail_basic">设备与型号</string>
     <string name="title_detail_product">商品与运营</string>
+    <string name="title_detail_usage">模拟使用情况</string>
     <string name="title_detail_net">配网与连接</string>
     <string name="label_detail_empty">（空）</string>
     <string name="hint_detail_tap_image">点图片看大图</string>

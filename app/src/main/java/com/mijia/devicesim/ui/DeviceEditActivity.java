@@ -565,7 +565,7 @@ public class DeviceEditActivity extends AppCompatActivity {
         mapLabel.setPadding(0, dp(10), 0, dp(2));
         mapBox.addView(mapLabel);
 
-        fwdMapField = new EditText(this);
+        fwdMapField = new UiInput(this);
         fwdMapField.setHint("[{\"from\":\"2:1\",\"to\":\"2:1\",\"kind\":\"property\"}]");
         fwdMapField.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
@@ -767,7 +767,7 @@ public class DeviceEditActivity extends AppCompatActivity {
         label.setPadding(dp(4), 0, 0, dp(4));
         wrap.addView(label);
 
-        final EditText field = new EditText(this);
+        final EditText field = new UiInput(this);
         field.setTextSize(11.5f);
         field.setTypeface(android.graphics.Typeface.MONOSPACE);
         field.setMinLines(6);
@@ -1095,7 +1095,7 @@ public class DeviceEditActivity extends AppCompatActivity {
         wrap.setPadding(dp(16), dp(8), dp(16), dp(2));
 
         // 搜索框：和编辑页每个输入格用同一张玻璃胶囊底，不再是系统带下划线的方框
-        final EditText search = new EditText(this);
+        final EditText search = new UiInput(this);
         search.setSingleLine(true);
         search.setTextSize(13f);
         search.setTextColor(getColor(R.color.ink));
@@ -1655,7 +1655,7 @@ public class DeviceEditActivity extends AppCompatActivity {
                 tip.setLayoutParams(new LinearLayout.LayoutParams(0,
                         ViewGroup.LayoutParams.WRAP_CONTENT, 0.6f));
                 srow.addView(tip);
-                EditText et = new EditText(this);
+                EditText et = new UiInput(this);
                 et.setSingleLine(true);
                 et.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
                         | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
@@ -1809,7 +1809,7 @@ public class DeviceEditActivity extends AppCompatActivity {
         wrap.setOrientation(LinearLayout.VERTICAL);
         wrap.setPadding(dp(14), dp(6), dp(14), dp(2));
 
-        final EditText search = new EditText(this);
+        final EditText search = new UiInput(this);
         search.setSingleLine(true);
         search.setHint("搜实体 ID 或名称，例如 甲醛 / pm25 / hai_xin");
         search.setTextSize(12f);
@@ -1996,7 +1996,7 @@ public class DeviceEditActivity extends AppCompatActivity {
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
         wrap.setPadding(dp(16), dp(6), dp(16), 0);
-        final EditText search = new EditText(this);
+        final EditText search = new UiInput(this);
         search.setSingleLine(true);
         search.setHint("搜实体名，例如 湿度 / humidity");
         wrap.addView(search);
@@ -2528,7 +2528,7 @@ public class DeviceEditActivity extends AppCompatActivity {
         intro.setPadding(0, dp(2), 0, dp(6));
         box.addView(intro);
 
-        aliasField = new EditText(this);
+        aliasField = new UiInput(this);
         aliasField.setHint("如：除全仪,空气净化器，甲醛仪");
         aliasField.setTextSize(13f);
         aliasField.setBackgroundResource(R.drawable.bg_glass_pill_input);
@@ -2621,7 +2621,7 @@ public class DeviceEditActivity extends AppCompatActivity {
         intro.setPadding(0, dp(2), 0, dp(6));
         box.addView(intro);
 
-        defaultField = new EditText(this);
+        defaultField = new UiInput(this);
         defaultField.setHint("如：打开除醛仪=除醛仪智能模式");
         defaultField.setTextSize(13f);
         defaultField.setSingleLine(false);

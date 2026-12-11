@@ -416,7 +416,7 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
      */
     private void showSourceDialog() {
         String cur = CatalogUpdater.sourceUrl(this);
-        final EditText et = new EditText(this);
+        final EditText et = new UiInput(this);
         et.setText(CatalogUpdater.isDefaultSource(this) ? "" : cur);
         et.setHint(CatalogUpdater.DEFAULT_URL);
         et.setSingleLine(false);

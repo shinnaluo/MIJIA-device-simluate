@@ -2000,7 +2000,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     /** 组头长按：整组改名，也用来把「卧室」并到「主卧」这种同义房间。 */
     private void renameRoom(final String homeId, final String room) {
         if (cfg == null || room == null) return;
-        final EditText input = new EditText(this);
+        final EditText input = new UiInput(this);
         input.setSingleLine(true);
         input.setText(room);
         input.setSelection(input.getText().length());
@@ -2092,7 +2092,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             toast("先勾选设备");
             return;
         }
-        final EditText input = new EditText(this);
+        final EditText input = new UiInput(this);
         input.setHint("房间名，例如 主卧");
         input.setText(list.get(0).roomName == null ? "" : list.get(0).roomName);
         input.setSelection(input.getText().length());
@@ -2593,7 +2593,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             i.deviceType.setText(Labels.typeRowLabel(MainActivity.this, d.type));
             i.deviceType.setTextColor(ContextCompat.getColor(MainActivity.this, Labels.typeColorRes(d.type)));
             i.onlineBadge.setText(d.online
-                    ? getString(R.string.lbl_online_word) : getString(R.string.lbl_offline_word));
+                    ? getString(R.string.label_online) : getString(R.string.lbl_offline_word));
             i.onlineBadge.setTextColor(ContextCompat.getColor(MainActivity.this,
                     d.online ? R.color.accent : R.color.offline));
 
