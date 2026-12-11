@@ -276,7 +276,6 @@ public final class CatalogUpdater {
     }
 
     private static final String KEY_REMOTE_TS = "remote_ts";
-    private static final String KEY_CHECK_AT = "check_at";
     private static final String KEY_CHECK_ON_START = "check_on_start";
 
     /** 启动时是否自动看一眼仓库（默认开）：只提示不安装，离线无感。*/
@@ -308,20 +307,10 @@ public final class CatalogUpdater {
         }
     }
 
-    public static long lastCheckAt(Context ctx) {
-        try {
-            return ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
-                    .getLong(KEY_CHECK_AT, 0L);
-        } catch (Throwable t) {
-            return 0L;
-        }
-    }
-
     private static void recordCheck(Context ctx, long remoteTs) {
         try {
             ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
                     .putLong(KEY_REMOTE_TS, remoteTs)
-                    .putLong(KEY_CHECK_AT, System.currentTimeMillis())
                     .apply();
         } catch (Throwable t) {
             Log.w("记录上次检查时间失败：" + t);
@@ -338,15 +327,6 @@ public final class CatalogUpdater {
             this.localTs = localTs;
         }
 
-        public boolean newer() {
-            return remoteTs > 0 && localTs > 0 && remoteTs > localTs;
-        }
-
-        public int behindDays() {
-            if (!newer()) return 0;
-            long d = (remoteTs - localTs) / 86400L;
-            return d <= 0 ? 1 : (int) d;
-        }
     }
 
     /** 阻塞，后台线程调用：只比时间戳，不下载安装。*/
@@ -405,17 +385,4 @@ public final class CatalogUpdater {
         }
     }
 
-    /** 读一遍远端 JSON 里是否带 cats，给单测和诊断用。*/
-    static boolean looksValid(File f) {
-        try (java.util.zip.GZIPInputStream in = new java.util.zip.GZIPInputStream(
-                new java.io.FileInputStream(f))) {
-            ByteArrayOutputStream bos = new ByteArrayOutputStream(1 << 18);
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
-            return new JSONObject(bos.toString("UTF-8")).optJSONArray("cats") != null;
-        } catch (Throwable t) {
-            return false;
-        }
-    }
 }

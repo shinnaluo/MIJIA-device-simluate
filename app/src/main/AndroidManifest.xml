@@ -13,7 +13,6 @@
 
     <!-- 从 miot-spec.org 拉取型号 spec（Phase 0 素材扩充）-->
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- v469：红外命令页「本机试发」直接走 ConsumerIrManager（普通权限，安装即授予）-->
     <uses-permission android:name="android.permission.TRANSMIT_IR" />
 

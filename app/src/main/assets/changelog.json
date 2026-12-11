@@ -1,5 +1,15 @@
 [
   {
+    "label": "v526",
+    "date": "2026-12-11",
+    "items": [
+      "全局清死代码：删掉 28 个确认没有任何调用点的成员，代码净减 269 行。主要是历史重构后没人再走的接口层——MiioCode 的 4 个校验/失败码工具、ConfigRepository 的 4 个旧备份入口（v472 界面已直接列文件）、CatalogUpdater 的 3 个诊断接口、ConfigChannel 的 3 个、SpecFetcher.importByUrn、HookUtil.hookByClassName、DeviceStateStore.clearAll 等",
+      "删掉一个从未安装的 hook 实现：SceneTcaDataHook.CACHE_BY（触发页那一版，后来被 ACTION_CACHE_BY 取代，一直白留着一份实现）",
+      "连带清孤儿：ConfigChannel 的 sTimedOut 超时标记（唯一读它的接口已删）、check_at 这个只写不读的偏好项、清单里没代码用到的 ACCESS_NETWORK_STATE 权限、3 个多余 import",
+      "刻意保留：单测在用的 Proposal.missingLabels 与 ReflectFields.classCount、署名用的 Consts.UPSTREAM_AUTHOR、LruCache 的 sizeOf 覆写等。行为零变化，v524 的界面效果不变"
+    ]
+  },
+  {
     "label": "v525",
     "date": "2026-12-11",
     "items": [
