@@ -3,7 +3,6 @@ package com.mijia.devicesim.ui;
 import android.app.Activity;
 import android.graphics.Color;
 import android.os.Build;
-import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -98,7 +97,6 @@ public final class EdgeToEdge {
         int right = Math.max(bars.right, cut.right);
         int top = Math.max(bars.top, cut.top);
         int bottom = Math.max(Math.max(bars.bottom, cut.bottom), ime.bottom);
-        int barHeight = actionBar == null ? 0 : barHeight(act, actionBar);
 
         if (actionBar != null) {
             ViewGroup.LayoutParams raw = actionBar.getLayoutParams();
@@ -111,25 +109,31 @@ public final class EdgeToEdge {
             }
         }
 
-        int topPad = top + barHeight;
+        int topPad = contentTopPadding(content, actionBar, top);
         if (content.getPaddingLeft() != left || content.getPaddingTop() != topPad
                 || content.getPaddingRight() != right || content.getPaddingBottom() != bottom) {
             content.setPadding(left, topPad, right, bottom);
         }
     }
 
-    /** 顶栏实际高度：优先量出来的，其次布局参数，最后退回主题里的 actionBarSize。*/
-    private static int barHeight(Activity act, View actionBar) {
-        int measured = actionBar.getHeight();
-        if (measured > 0) return measured;
-        ViewGroup.LayoutParams lp = actionBar.getLayoutParams();
-        if (lp != null && lp.height > 0) return lp.height;
-        if (act == null) return 0;
-        TypedValue tv = new TypedValue();
-        if (act.getTheme().resolveAttribute(android.R.attr.actionBarSize, tv, true)) {
-            return TypedValue.complexToDimensionPixelSize(tv.data, act.getResources().getDisplayMetrics());
-        }
-        return 0;
+    /**
+     * 内容顶距：按「顶栏底边到内容顶边」的实测位置算，不按高度硬加。
+     *
+     * <p>不同 AppCompat 屏幕布局下内容位置不一样：顶栏覆盖式（ActionBarOverlayLayout）时内容从 y=0
+     * 起画，要让出 状态栏 + 顶栏；普通竖排（abc_screen_simple）时内容本来就在顶栏下面，再让一次
+     * 就会空出一大块。用两者的窗口坐标相减，两种布局都只让该让的那一段。
+     */
+    private static int contentTopPadding(View content, View actionBar, int statusTop) {
+        if (actionBar == null) return statusTop;
+        int[] barLoc = new int[2];
+        int[] contentLoc = new int[2];
+        actionBar.getLocationInWindow(barLoc);
+        content.getLocationInWindow(contentLoc);
+        int barHeight = actionBar.getHeight();
+        if (barHeight <= 0) return statusTop; // 还没量出来，先用状态栏高度，布局完成后再重算
+        int barBottom = barLoc[1] + barHeight;
+        int pad = barBottom - contentLoc[1];
+        return Math.max(0, pad);
     }
 
     /**
