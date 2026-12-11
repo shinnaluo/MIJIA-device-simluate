@@ -750,7 +750,7 @@ public class DeviceEditActivity extends AppCompatActivity {
                 haMapSummary.setTextColor(Ui.muted(this));
             } else {
                 StringBuilder sb = new StringBuilder("已配置 ").append(haCount).append(" 条映射");
-                if (readOnly > 0) sb.append("（").append(readOnly).append(" 条只读）");
+                if (readOnly > 0) sb.append("（").append(readOnly).append(" 条不回读）");
                 if (badCount > 0) {
                     sb.append("，其中 ").append(badCount).append(" 处结构有问题、运行时不生效");
                 }
@@ -917,7 +917,7 @@ public class DeviceEditActivity extends AppCompatActivity {
                 // v537：补上两个「自动映射生成、手工编辑最看不懂」的字段
                 + "\n高级字段：caseMap（枚举档位映射，米家一个值对多个 HA 实体，"
                 + "写成 [{值, entity, on/off}]；自动识别生成的规则里就是它）、"
-                + "read（默认 true；写 \"false\" 表示这条只读、只回读状态不下发）。"), new LinearLayout.LayoutParams(
+                + "read（默认 true；写 \"false\" 表示 HA 侧变化不再回写到米家面板，米家下发照旧）。"), new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // v433：实体优先的反向映射 —— 先选 HA 实体，再按 MIoT-Spec-V2 把它的
