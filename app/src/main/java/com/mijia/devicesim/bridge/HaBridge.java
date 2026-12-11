@@ -1409,6 +1409,30 @@ public final class HaBridge {
         refreshEntities(base, tok, key);
     }
 
+    /**
+     * 同步拿一份实体 ID 集合（v532，体检核 haMap 用）。调用方必须已在子线程。
+     *
+     * <p>先看 2 分钟内的缓存：体检前脚刚测完连接，这里再拉一遍 MB 级的 /api/states
+     * 会让「正在检查」多卡一两秒；缓存没有才走网络。拉失败返回空集合，
+     * 体检那边按「本次没拿到清单，跳过映射核对」处理，不影响其它项。
+     */
+    public static java.util.Set<String> entityIdsNow(String baseUrl, String token) {
+        java.util.Set<String> out = new java.util.HashSet<String>();
+        final String base = normalizeBase(baseUrl);
+        final String tok = token == null ? null : token.trim();
+        if (base == null || base.isEmpty() || tok == null || tok.isEmpty()) return out;
+        java.util.List<HaEntity> list = hotEntities(entityCacheKey(base, tok), CACHE_TTL_MS);
+        if (list == null) {
+            EntityResult r = loadEntities(base, tok);
+            if (r.error != null) return out;
+            list = r.list;
+        }
+        if (list != null) {
+            for (HaEntity e : list) if (e != null && !e.id.isEmpty()) out.add(e.id);
+        }
+        return out;
+    }
+
     private static void refreshEntities(final String base, final String tok, final String key) {
         POOL.execute(new Runnable() {
             @Override

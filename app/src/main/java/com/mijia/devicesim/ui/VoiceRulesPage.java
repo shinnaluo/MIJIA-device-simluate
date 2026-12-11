@@ -2322,17 +2322,9 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
     }
 
     /** 药丸按钮：跟编辑页保存/取消/选房间同一套玻璃皮肤。手动设背景与字色，避免不同机型 defStyle 差异。 */
+    /** 药丸按钮：统一由 {@link Ui#pillButton} 构建（v532）。*/
     private Button button(String s) {
-        Button b = new Button(this);
-        b.setText(s);
-        b.setTextSize(13);
-        b.setBackgroundResource(R.drawable.bg_glass_pill);
-        b.setTextColor(ContextCompat.getColorStateList(this, R.color.button_text));
-        b.setAllCaps(false);
-        b.setMinHeight(dp(40));
-        b.setPadding(dp(14), dp(6), dp(14), dp(6));
-        b.setStateListAnimator(null);
-        return b;
+        return Ui.pillButton(this, s);
     }
 
     private LinearLayout.LayoutParams weight(float w) {

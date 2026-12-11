@@ -2,7 +2,6 @@ package com.mijia.devicesim.ui;
 
 import android.app.Activity;
 import androidx.appcompat.app.AlertDialog;
-import android.graphics.Typeface;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
@@ -263,14 +262,9 @@ public final class HaSettingsSheet {
         return t;
     }
 
+    /** 药丸按钮：统一由 {@link Ui#pillButton} 构建（v532）。*/
     private Button pillButton(String text) {
-        Button b = new Button(act);
-        b.setText(text);
-        b.setBackgroundResource(R.drawable.bg_glass_pill);
-        b.setTextColor(ContextCompat.getColorStateList(act, R.color.button_text));
-        b.setAllCaps(false);
-        b.setTypeface(Typeface.DEFAULT);
-        return b;
+        return Ui.pillButton(act, text);
     }
 
     private int dp(int v) {

@@ -116,7 +116,7 @@
                 android:paddingBottom="@dimen/space_6"
                 android:text="@string/title_detail_basic"
                 android:textColor="@color/ink"
-                android:textSize="@dimen/text_17"
+                android:textSize="@dimen/text_16"
                 android:textStyle="bold" />
 
             <LinearLayout
@@ -144,7 +144,7 @@
                 android:paddingBottom="@dimen/space_6"
                 android:text="@string/title_detail_product"
                 android:textColor="@color/ink"
-                android:textSize="@dimen/text_17"
+                android:textSize="@dimen/text_16"
                 android:textStyle="bold" />
 
             <LinearLayout
@@ -172,7 +172,7 @@
                 android:paddingBottom="@dimen/space_6"
                 android:text="@string/title_detail_net"
                 android:textColor="@color/ink"
-                android:textSize="@dimen/text_17"
+                android:textSize="@dimen/text_16"
                 android:textStyle="bold" />
 
             <LinearLayout
@@ -200,7 +200,7 @@
                 android:paddingBottom="@dimen/space_6"
                 android:text="@string/title_detail_usage"
                 android:textColor="@color/ink"
-                android:textSize="@dimen/text_17"
+                android:textSize="@dimen/text_16"
                 android:textStyle="bold" />
 
             <LinearLayout

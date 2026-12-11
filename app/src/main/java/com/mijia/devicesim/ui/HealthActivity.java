@@ -209,10 +209,16 @@ public class HealthActivity extends AppCompatActivity {
 
                 // ② HA 连接测试（最多 4 秒）同在后台
                 HaBridge.TestResult ha = null;
+                // ② HA 连通后顺手拿一份实体 ID 清单，供 ④.5 核对 haMap 指向的实体是否还在
+                java.util.Set<String> haIds = null;
                 try {
                     if (snap != null && snap.haEnabled && !snap.haBaseUrl.trim().isEmpty()
                             && !snap.haToken.trim().isEmpty()) {
                         ha = HaBridge.testConnection(snap.haBaseUrl, snap.haToken);
+                        if (ha != null && ha.ok) {
+                            haIds = HaBridge.entityIdsNow(snap.haBaseUrl, snap.haToken);
+                            if (haIds.isEmpty()) haIds = null;
+                        }
                     }
                 } catch (Throwable ignored) {
                 }
@@ -225,7 +231,7 @@ public class HealthActivity extends AppCompatActivity {
                 }
 
                 // ③ 全量检查（多次跨进程读取）仍在后台
-                final HealthCheck.Result hr = HealthCheck.run(HealthActivity.this, snap, ha, root);
+                final HealthCheck.Result hr = HealthCheck.run(HealthActivity.this, snap, ha, root, haIds);
                 ui.post(() -> {
                     if (seq != checkSeq.get() || isFinishing() || isDestroyed()) return;
                     cfg = snap;
@@ -317,6 +323,8 @@ public class HealthActivity extends AppCompatActivity {
         else if ("restart".equals(action)) intent = new Intent(this, MainActivity.class)
                 .putExtra(BottomTabs.EXTRA_TAB, BottomTabs.TAB_MORE);
         else if (action.startsWith("forward:")) intent = new Intent(this, MainActivity.class);
+        else if (action.startsWith("device:")) intent = new Intent(this, DeviceEditActivity.class)
+                .putExtra(DeviceEditActivity.EXTRA_DID, action.substring("device:".length()));
         if (intent != null) {
             intent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
             startActivity(intent);
@@ -635,17 +643,9 @@ public class HealthActivity extends AppCompatActivity {
         return Ui.text(this, s, sp, bold, color);
     }
 
+    /** 药丸按钮：统一由 {@link Ui#pillButton} 构建（v532）。*/
     private Button button(String s) {
-        Button b = new Button(this);
-        b.setText(s);
-        b.setTextSize(13);
-        b.setBackgroundResource(R.drawable.bg_glass_pill);
-        b.setTextColor(ContextCompat.getColorStateList(this, R.color.button_text));
-        b.setAllCaps(false);
-        b.setMinHeight(dp(40));
-        b.setPadding(dp(12), dp(6), dp(12), dp(6));
-        b.setStateListAnimator(null);
-        return b;
+        return Ui.pillButton(this, s);
     }
 
     private LinearLayout.LayoutParams weight(float w) {

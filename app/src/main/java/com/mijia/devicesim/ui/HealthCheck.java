@@ -15,6 +15,7 @@ import com.mijia.devicesim.core.CallLog;
 import com.mijia.devicesim.core.ConfigChannel;
 import com.mijia.devicesim.core.ConfigRepository;
 import com.mijia.devicesim.core.Consts;
+import com.mijia.devicesim.core.HaMapRefs;
 import com.mijia.devicesim.core.HookReport;
 import com.mijia.devicesim.core.Log;
 import com.mijia.devicesim.core.MiotSpec;
@@ -97,6 +98,15 @@ public final class HealthCheck {
      */
     public static Result run(Context ctx, SimConfig cfg, HaBridge.TestResult haResult,
                              ProcessRestarter.Result rootCheck) {
+        return run(ctx, cfg, haResult, rootCheck, null);
+    }
+
+    /**
+     * v532：多传一份 HA 实体 ID 集合，用来核对 haMap 指向的实体在 HA 里是否还在。
+     * haEntityIds 为 null（诊断包等旧调用点）就跳过这一项，不占一行。
+     */
+    public static Result run(Context ctx, SimConfig cfg, HaBridge.TestResult haResult,
+                             ProcessRestarter.Result rootCheck, Set<String> haEntityIds) {
         Result r = new Result();
         if (cfg == null) cfg = ConfigRepository.current();
 
@@ -144,6 +154,13 @@ public final class HealthCheck {
         } else {
             r.checks.add(new Check(haResult.code == 401 || haResult.code == 403 ? FAIL : WARN,
                     "HA 连接失败", haResult.detail, "ha"));
+        }
+
+        // ④.5 HA 映射校验（v532）：haMap 引用的实体在 HA 侧是否还在。
+        // 只测「地址通不通、令牌对不对」不够——实体改名/删除/手抄错一个字母时，
+        // 米家侧的操作会被静默丢弃：面板照常响应、HA 一动不动，旧体检却是绿灯。
+        if (haResult != null && haResult.ok && haEntityIds != null && !haEntityIds.isEmpty()) {
+            r.checks.add(haMapCheck(cfg, haEntityIds));
         }
 
         // ⑤ 转发目标 did 是否还在真设备清单里；顺带算出可一键迁移的漂移
@@ -379,6 +396,42 @@ public final class HealthCheck {
                     + (candidate.room.isEmpty() ? "" : " · " + candidate.room);
         }
     }
+    /**
+     * v532：核对 haMap 引用的实体在 HA 里是否存在。
+     *
+     * <p>只看启用的设备（停用的设备不会下发，报它只会制造噪声）；只认 entity_id 形态的
+     * 引用，服务名（climate.set_temperature）不算实体。缺失只报 WARN 不给 FAIL：
+     * 有些实体确实是「暂时 unavailable」（HA 那边集成没起来），不代表映射写错。
+     */
+    static Check haMapCheck(SimConfig cfg, Set<String> haEntityIds) {
+        int total = 0;
+        int missing = 0;
+        String firstDid = null;
+        StringBuilder bad = new StringBuilder();
+        for (SimDevice d : cfg.enabledDevices()) {
+            List<String> refs = HaMapRefs.ofDevice(d);
+            if (refs.isEmpty()) continue;
+            total += refs.size();
+            for (String e : refs) {
+                if (haEntityIds.contains(e)) continue;
+                missing++;
+                if (firstDid == null) firstDid = d.did;
+                if (bad.length() < 160) {
+                    bad.append(d.name.isEmpty() ? d.did : d.name).append(" → ").append(e).append("；");
+                }
+            }
+        }
+        if (total == 0) {
+            return new Check(OK, "HA 映射", "没有配置 HA 映射，无需核对。", null);
+        }
+        if (missing == 0) {
+            return new Check(OK, "HA 映射", total + " 条映射指向的实体都在 HA 里。", null);
+        }
+        return new Check(WARN, "HA 映射有 " + missing + " 个实体在 HA 里找不到",
+                bad + "实体可能被改名/删除，或粘贴时写错。点这一行打开对应设备的映射设置重选。",
+                firstDid == null ? null : "device:" + firstDid);
+    }
+
 
     public static List<Drift> findDrifts(Context ctx, SimConfig cfg) {
         List<Drift> out = new ArrayList<Drift>();
