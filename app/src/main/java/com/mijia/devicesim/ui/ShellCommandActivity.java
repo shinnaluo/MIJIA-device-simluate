@@ -157,6 +157,7 @@ public class ShellCommandActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         b = ActivityShellCommandBinding.inflate(getLayoutInflater());
         setContentView(b.getRoot());
+        EdgeToEdge.apply(this);
         setTitle("生成米家Shell命令");
 
         b.spMode.setAdapter(modeAdapter());

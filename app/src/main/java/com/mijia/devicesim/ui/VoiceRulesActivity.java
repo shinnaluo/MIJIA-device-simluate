@@ -26,6 +26,7 @@ public class VoiceRulesActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         page = new VoiceRulesPage(this);
         setContentView(page.create(savedInstanceState));
+        EdgeToEdge.apply(this);
     }
 
     @Override

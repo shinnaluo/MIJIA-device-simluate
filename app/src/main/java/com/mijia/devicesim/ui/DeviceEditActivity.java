@@ -156,6 +156,7 @@ public class DeviceEditActivity extends AppCompatActivity {
 
         b = ActivityDeviceEditBinding.inflate(getLayoutInflater());
         setContentView(b.getRoot());
+        EdgeToEdge.apply(this);
 
         String did = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_DID);
         dev = did == null ? null : cfg.findByDid(did);

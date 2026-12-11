@@ -55,6 +55,7 @@ public class DebugActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         b = ActivityDebugBinding.inflate(getLayoutInflater());
         setContentView(b.getRoot());
+        EdgeToEdge.apply(this);
 
         b.btnRefresh.setOnClickListener(v -> refresh());
         b.btnClearLog.setOnClickListener(v -> clearCalls());

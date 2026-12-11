@@ -89,6 +89,7 @@ public class IrShellCommandActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         b = ActivityIrShellCommandBinding.inflate(getLayoutInflater());
         setContentView(b.getRoot());
+        EdgeToEdge.apply(this);
         setTitle("生成红外Shell命令");
 
         b.spCap.setPopupBackgroundResource(R.drawable.bg_glass_popup);

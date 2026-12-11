@@ -214,6 +214,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         shell.addView(dock, dockLp);
         setContentView(shell);
+        EdgeToEdge.apply(this);
 
         // 浮条先接上，再挂列表滚动收放；attach 里会把当前 tab 的高亮点亮
         tabs = BottomTabs.attach(this, dock, BottomTabs.TAB_DEVICES);

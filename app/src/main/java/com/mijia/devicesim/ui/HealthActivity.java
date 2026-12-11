@@ -131,6 +131,7 @@ public class HealthActivity extends AppCompatActivity {
         scroll.addView(root, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         setContentView(scroll);
+        EdgeToEdge.apply(this);
 
         root.addView(text("体检与调试", 19, true, C_ACCENT));
         TextView intro = text("绿=正常，黄=留意，红=点一下直达修复。", 12, false, C_SUB);

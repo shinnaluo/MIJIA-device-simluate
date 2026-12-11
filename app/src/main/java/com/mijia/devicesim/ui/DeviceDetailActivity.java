@@ -141,6 +141,7 @@ public class DeviceDetailActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         b = ActivityDeviceDetailBinding.inflate(getLayoutInflater());
         setContentView(b.getRoot());
+        EdgeToEdge.apply(this);
         setTitle(R.string.title_device_detail);
 
         model = getIntent() == null ? null : getIntent().getStringExtra(EXTRA_MODEL);
