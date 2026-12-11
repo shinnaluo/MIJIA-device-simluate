@@ -166,4 +166,38 @@ public final class HaRuleProbe {
         }
         return false;
     }
+    /**
+     * v536：保存前的结构自查 —— 只查「字段缺了/写歪了」这类本地就能判断的问题，
+     * 不联网。返回逐条说明（「第 2 条：缺 entity」），空列表表示结构上没问题。
+     *
+     * <p>以前 JSON 只要是数组就放行，缺 entity 的规则运行期被静默跳过，
+     * 面板照常响应、HA 一动不动，用户只能怀疑人生。
+     */
+    public static List<String> issues(JSONArray rules) {
+        List<String> out = new ArrayList<>();
+        if (rules == null) return out;
+        java.util.Set<String> props = new java.util.LinkedHashSet<>();
+        for (int i = 0; i < rules.length(); i++) {
+            int no = i + 1;
+            JSONObject o = rules.optJSONObject(i);
+            if (o == null) {
+                out.add("第 " + no + " 条：不是 JSON 对象");
+                continue;
+            }
+            String entity = o.optString("entity", "").trim();
+            String prop = o.optString("prop", "").trim();
+            if (entity.isEmpty()) {
+                out.add("第 " + no + " 条：缺 entity");
+            } else if (entity.indexOf('.') <= 0 || entity.startsWith(".") || entity.endsWith(".")) {
+                out.add("第 " + no + " 条：entity 不是 domain.object 形态（" + entity + "）");
+            }
+            if (prop.isEmpty()) {
+                out.add("第 " + no + " 条：缺 prop（米家属性 siid:piid）");
+            } else if (!props.add(prop)) {
+                out.add("第 " + no + " 条：prop " + prop + " 重复映射，只有最后一条会生效");
+            }
+        }
+        return out;
+    }
+
 }

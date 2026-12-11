@@ -919,6 +919,13 @@ public class DeviceEditActivity extends AppCompatActivity {
         editLp.bottomMargin = dp(10);
         wrap.addView(edit, editLp);
 
+        // v536：v533 的「校验这条」只能逐条点，二十条要点二十次；这里一次查完（只读）。
+        Button probeAll = pillButton("校验全部规则（一次查完，只读）");
+        LinearLayout.LayoutParams allLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
+        allLp.bottomMargin = dp(10);
+        wrap.addView(probeAll, allLp);
+
         TextView label = new TextView(this);
         label.setText("映射内容（可直接编辑）");
         label.setTextSize(11f);
@@ -946,6 +953,8 @@ public class DeviceEditActivity extends AppCompatActivity {
         pick.setOnClickListener(v -> startEntityPicker(field));
         auto.setOnClickListener(v -> startAutoMap(field));
         edit.setOnClickListener(v -> startEditCurrentMap(field));
+        final Button probeAllBtn = probeAll;
+        probeAll.setOnClickListener(v -> probeAllRules(field, probeAllBtn));
 
         ScrollView sv = new ScrollView(this);
         sv.addView(wrap);
@@ -975,18 +984,27 @@ public class DeviceEditActivity extends AppCompatActivity {
             dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 String text = field.getText().toString().trim();
                 if (!text.isEmpty()) {
+                    JSONArray arr;
                     try {
-                        new JSONArray(text);
+                        arr = new JSONArray(text);
                     } catch (Throwable t) {
                         toast("haMap 不是合法的 JSON 数组，先别保存");
                         return;      // 不关弹窗，就地改
                     }
+                    // v536：结构问题（缺 entity/prop、prop 重复）本地就能看出来，
+                    // 以前直接放行，运行期静默跳过 → 面板动、HA 不动。
+                    java.util.List<String> issues = HaRuleProbe.issues(arr);
+                    if (!issues.isEmpty()) {
+                        StringBuilder sb = new StringBuilder("这些条目运行起来不会生效：\n");
+                        int n = Math.min(issues.size(), 6);
+                        for (int i = 0; i < n; i++) sb.append("· ").append(issues.get(i)).append('\n');
+                        if (issues.size() > n) sb.append("· 还有 ").append(issues.size() - n).append(" 处");
+                        Ui.confirm(this, "映射结构有问题", sb.toString().trim(), "仍要保存",
+                                () -> applyHaMap(text, dlg));
+                        return;
+                    }
                 }
-                HaBridge.setHaMap(dev, text);
-                refreshMappingSections();
-                toast(text.isEmpty() ? "已清空 HA 映射（保存页面后生效）"
-                        : "HA 映射已写入（保存页面后生效）");
-                dlg.dismiss();
+                applyHaMap(text, dlg);
             });
             dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
                 HaBridge.setHaMap(dev, "");
@@ -995,6 +1013,88 @@ public class DeviceEditActivity extends AppCompatActivity {
             });
         });
         dlg.show();
+    }
+
+    /** v536：把弹窗里那份文本落盘 + 关窗（保存与「结构有问题仍要保存」共用）。*/
+    private void applyHaMap(String text, AlertDialog dlg) {
+        HaBridge.setHaMap(dev, text);
+        refreshMappingSections();
+        toast(text.isEmpty() ? "已清空 HA 映射（保存页面后生效）"
+                : "HA 映射已写入（保存页面后生效）");
+        if (dlg != null && dlg.isShowing()) dlg.dismiss();
+    }
+
+    /**
+     * v536：一次校验整份 haMap —— 走 {@link HaBridge#probeAll}，只拉一次实体清单、
+     * 一次服务清单，再逐条本地比对，网络请求数与规则条数无关。只读，不会把灯打开。
+     */
+    private void probeAllRules(EditText field, Button btn) {
+        String text = field.getText().toString().trim();
+        if (text.isEmpty()) {
+            toast("还没有配映射，先选实体或整机自动识别");
+            return;
+        }
+        JSONArray arr;
+        try {
+            arr = new JSONArray(text);
+        } catch (Throwable t) {
+            toast("haMap 不是合法的 JSON 数组，先改对格式再校验");
+            return;
+        }
+        java.util.List<String> issues = HaRuleProbe.issues(arr);
+        SimConfig cfg = UiBackend.config();
+        String url = cfg == null || cfg.haBaseUrl == null ? "" : cfg.haBaseUrl.trim();
+        String token = cfg == null || cfg.haToken == null ? "" : cfg.haToken.trim();
+        if (url.isEmpty() || token.isEmpty() || !cfg.haEnabled) {
+            toast("先在 底部「更多」tab → HA 连接设置 里填好地址、令牌与桥接开关");
+            return;
+        }
+        java.util.ArrayList<HaRuleProbe.Plan> plans = new java.util.ArrayList<>();
+        for (int i = 0; i < arr.length(); i++) plans.add(HaRuleProbe.of(arr.optJSONObject(i)));
+        final int total = plans.size();
+        btn.setEnabled(false);
+        btn.setText("校验中…（共 " + total + " 条）");
+        MAP_POOL.execute(() -> {
+            java.util.List<String> lines = HaBridge.probeAll(url, token, plans);
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                btn.setEnabled(true);
+                btn.setText("校验全部规则（一次查完，只读）");
+                showProbeAllResult(lines, total, issues);
+            });
+        });
+    }
+
+    /** v536：批量校验的结果汇总 —— 通过几条 / 要改几条，再逐条列出问题。*/
+    private void showProbeAllResult(java.util.List<String> lines, int total,
+                                    java.util.List<String> issues) {
+        StringBuilder sb = new StringBuilder();
+        if (issues != null && !issues.isEmpty()) {
+            sb.append("结构问题 ").append(issues.size()).append(" 处（不联网也能看出）：\n");
+            int n = Math.min(issues.size(), 6);
+            for (int i = 0; i < n; i++) sb.append("· ").append(issues.get(i)).append('\n');
+            if (issues.size() > n) sb.append("· 还有 ").append(issues.size() - n).append(" 处");
+            sb.append('\n');
+        }
+        boolean netError = lines.size() == 1 && !lines.get(0).startsWith("第 ");
+        if (netError) {
+            sb.append(lines.get(0));
+        } else {
+            int ok = 0, bad = 0;
+            for (String l : lines) {
+                if (l.contains("✗")) bad++;
+                else if (l.contains("✓")) ok++;
+            }
+            sb.append("共 ").append(total).append(" 条：").append(ok).append(" 条通过");
+            if (bad > 0) sb.append("，").append(bad).append(" 条要改");
+            sb.append("（只读校验，没下发任何命令）\n\n");
+            for (String l : lines) sb.append(l).append('\n');
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("校验结果")
+                .setMessage(sb.toString().trim())
+                .setPositiveButton("知道了", null)
+                .show();
     }
 
     /* ---------- HA 实体选择器：实体 → 米家属性反向映射 ---------- */
@@ -1019,7 +1119,7 @@ public class DeviceEditActivity extends AppCompatActivity {
         String url = cfg == null || cfg.haBaseUrl == null ? "" : cfg.haBaseUrl.trim();
         String token = cfg == null || cfg.haToken == null ? "" : cfg.haToken.trim();
         if (url.isEmpty() || token.isEmpty() || !cfg.haEnabled) {
-            toast("先在 底部「更多」tab → HA 连接设置 里填好地址、令牌，并打开 HA 桥接");
+            toast("先去「更多 → HA 连接设置」填地址、令牌并打开桥接");
             return;
         }
         Toasts.show(this, "正在读取 HA 实体并自动匹配…");
@@ -2268,7 +2368,7 @@ public class DeviceEditActivity extends AppCompatActivity {
             }
         }
         if (candidates.isEmpty()) {
-            toast("HA 里没有 number / input_number / sensor 实体可当来源");
+            toast("HA 里没有 number / input_number / sensor 实体");
             return;
         }
         java.util.Collections.sort(candidates, (a, b) -> a.id.compareToIgnoreCase(b.id));

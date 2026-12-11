@@ -4,6 +4,7 @@
  */
 package com.mijia.devicesim.bridge;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
 
@@ -109,5 +110,51 @@ public class HaRuleProbeTest {
         } catch (Throwable ignored) {
         }
         return o;
+    }
+
+    /* ---------- v536：保存前的结构自查（HaRuleProbe.issues） ---------- */
+
+    @Test
+    public void issues_空数组没问题() throws Exception {
+        assertTrue(HaRuleProbe.issues(new JSONArray()).isEmpty());
+    }
+
+    @Test
+    public void issues_缺entity和缺prop都能点出来() throws Exception {
+        JSONArray arr = new JSONArray()
+                .put(new JSONObject().put("prop", "2:1"))
+                .put(new JSONObject().put("entity", "light.a").put("prop", " "));
+        java.util.List<String> out = HaRuleProbe.issues(arr);
+        assertEquals(2, out.size());
+        assertTrue(out.get(0).contains("第 1 条") && out.get(0).contains("entity"));
+        assertTrue(out.get(1).contains("第 2 条") && out.get(1).contains("prop"));
+    }
+
+    @Test
+    public void issues_entity不是domain点object形态要报() throws Exception {
+        JSONArray arr = new JSONArray().put(
+                new JSONObject().put("entity", "lightxyz").put("prop", "2:1"));
+        java.util.List<String> out = HaRuleProbe.issues(arr);
+        assertEquals(1, out.size());
+        assertTrue(out.get(0).contains("domain.object"));
+    }
+
+    @Test
+    public void issues_同一prop重复映射只算后面那条生效() throws Exception {
+        JSONArray arr = new JSONArray()
+                .put(new JSONObject().put("entity", "light.a").put("prop", "2:1"))
+                .put(new JSONObject().put("entity", "light.b").put("prop", "3:1"))
+                .put(new JSONObject().put("entity", "light.c").put("prop", "2:1"));
+        java.util.List<String> out = HaRuleProbe.issues(arr);
+        assertEquals(1, out.size());
+        assertTrue(out.get(0).contains("第 3 条") && out.get(0).contains("2:1"));
+    }
+
+    @Test
+    public void issues_正常规则不出声() throws Exception {
+        JSONArray arr = new JSONArray()
+                .put(new JSONObject().put("entity", "light.a").put("prop", "2:1"))
+                .put(new JSONObject().put("entity", "switch.b").put("prop", "2:2").put("numService", "light.turn_on"));
+        assertTrue(HaRuleProbe.issues(arr).isEmpty());
     }
 }

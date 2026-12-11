@@ -37,6 +37,8 @@ import java.io.FileInputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -1321,6 +1323,95 @@ public final class HaBridge {
     private static String brief(Throwable t) {
         String s = t == null ? "" : String.valueOf(t);
         return s.length() > 120 ? s.substring(0, 120) : s;
+    }
+
+    /**
+     * v536：一次校验整份 haMap —— 以前 v533 的「校验这条」只能逐条点，二十条要点二十次；
+     * 这里只拉一次 /api/states、一次 /api/services，再逐条本地比对，网络请求数与规则条数无关。
+     *
+     * <p>返回逐条结果（「第 3 条：✓ state=on」/「第 4 条：✗ 服务 light.turn_on 不存在」）；
+     * 网络级失败时返回单条说明，调用方直接展示。
+     */
+    public static List<String> probeAll(String baseUrl, String token, List<HaRuleProbe.Plan> plans) {
+        List<String> out = new ArrayList<>();
+        if (plans == null || plans.isEmpty()) return out;
+        final String base = normalizeBase(baseUrl);
+        final String tok = token == null ? null : token.trim();
+        if (base == null || base.isEmpty()) {
+            out.add("还没填 HA 地址。");
+            return out;
+        }
+        if (tok == null || tok.isEmpty()) {
+            out.add("还没填长期访问令牌。");
+            return out;
+        }
+
+        String statesJson;
+        HttpURLConnection conn = null;
+        try {
+            conn = HaHttp.open(base, tok, "GET", "/api/states", null,
+                    HaHttp.TEST_TIMEOUT_MS, HaHttp.TEST_TIMEOUT_MS);
+            int code = conn.getResponseCode();
+            if (code == 401 || code == 403) {
+                out.add("✗ 令牌无效（HTTP " + code + "）");
+                return out;
+            }
+            if (code != 200) {
+                out.add("✗ 拉实体清单失败：HTTP " + code);
+                return out;
+            }
+            statesJson = readAll(conn.getInputStream());
+        } catch (Throwable t) {
+            out.add("✗ 连不上：" + brief(t));
+            return out;
+        } finally {
+            close(conn);
+        }
+
+        boolean needService = false;
+        for (HaRuleProbe.Plan p : plans) {
+            if (p != null && p.needsService()) needService = true;
+        }
+        String servicesJson = "";
+        if (needService) {
+            conn = null;
+            try {
+                conn = HaHttp.open(base, tok, "GET", "/api/services", null,
+                        HaHttp.TEST_TIMEOUT_MS, HaHttp.TEST_TIMEOUT_MS);
+                int code = conn.getResponseCode();
+                if (code != 200) {
+                    out.add("✗ 读服务列表失败：HTTP " + code);
+                    return out;
+                }
+                servicesJson = readAll(conn.getInputStream());
+            } catch (Throwable t) {
+                out.add("✗ 读服务列表异常：" + brief(t));
+                return out;
+            } finally {
+                close(conn);
+            }
+        }
+
+        for (int i = 0; i < plans.size(); i++) {
+            HaRuleProbe.Plan p = plans.get(i);
+            int no = i + 1;
+            if (p == null || p.entity.isEmpty()) {
+                out.add("第 " + no + " 条：没填实体");
+                continue;
+            }
+            String state = HaRuleProbe.stateOf(statesJson, p.entity);
+            if (state == null) {
+                out.add("第 " + no + " 条：✗ " + p.entity + " 在 HA 里找不到");
+                continue;
+            }
+            if (p.needsService() && !HaRuleProbe.hasService(servicesJson, p.service)) {
+                out.add("第 " + no + " 条：✗ 服务 " + p.service + " 不存在");
+                continue;
+            }
+            out.add("第 " + no + " 条：✓ state=" + state
+                    + (p.needsService() ? "，服务 " + p.service + " 在" : ""));
+        }
+        return out;
     }
 
     /* ---------- 连接测试（给管理界面「测试连接」按钮用） ---------- */
