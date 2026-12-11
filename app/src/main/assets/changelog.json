@@ -1,5 +1,15 @@
 [
   {
+    "label": "v528",
+    "date": "2026-12-11",
+    "items": [
+      "删掉 HookScout 里三个没人调的公开方法（seen / probes / stop）：侦察兵实际只有 install / await / pendingCount 三个入口在被用，`seen()` 这类查询接口和「留着给以后收尾」的卸载函数一直游离在外",
+      "签名库移出版本库：keystore/mijia-sim-release.p12 从 git 跟踪里撤出并加入 .gitignore，文件仍留在本机，构建照旧按 app/build.gradle 的路径读取；README 签名段同步改成「本机文件、干净 clone 需自行放入」，证书指纹不变，v390 之后仍可原地覆盖升级",
+      "两处未用 import 清掉（CatalogUpdater 的 org.json.JSONObject、SimContextHolder 的 XposedBridge），VoiceCsv 的类注释里指向已删的 VoiceRulesActivity 改成 VoiceRulesPage",
+      "复检结论：154 个 Java 文件里只剩 ConfigProvider 一个「无代码引用」的类（本来就靠清单 authority 拉起）；58 个 hook 类的安装入口全部有调用方；资源（layout/drawable/menu/xml/color）零未引用；无 @Deprecated、无 TODO、无恒真恒假分支、无只在单测里被引用的主源码类"
+    ]
+  },
+  {
     "label": "v527",
     "date": "2026-12-11",
     "items": [

@@ -8,7 +8,7 @@
 
 一个 LSPosed 模块：把**任意米家认证型号**做成"假设备"塞进米家 App，让它在首页、房间、详情页、自动化、添加流程里表现成一台真设备——读数、开关、动作、扫描卡片、自动化能力全部由本地状态机和本地登记表应答，不联网、不改账号、不碰 token 校验。
 
-本 fork 在原版基础上加了六块能力：**HA 双向桥接**（假设备 ↔ Home Assistant 实体）、**小爱语音控制**（喊口令 → 下发 HA 或本地米家）、**真设备转发 / 夺舍**（操作假设备，命令落到米家账号里的真设备）、**门锁模拟**（无锁硬件也能走完添加密码 / 指纹 / 用户 / 开锁流程）、**红外抓码 → service call 命令**（hook 系统发射接口取真实波形）、**一键体检 + 诊断包**（把常见故障变成可自动跑的检查项）。当前版本 **v527**（`1.26.12111008-v527-release`）。
+本 fork 在原版基础上加了六块能力：**HA 双向桥接**（假设备 ↔ Home Assistant 实体）、**小爱语音控制**（喊口令 → 下发 HA 或本地米家）、**真设备转发 / 夺舍**（操作假设备，命令落到米家账号里的真设备）、**门锁模拟**（无锁硬件也能走完添加密码 / 指纹 / 用户 / 开锁流程）、**红外抓码 → service call 命令**（hook 系统发射接口取真实波形）、**一键体检 + 诊断包**（把常见故障变成可自动跑的检查项）。当前版本 **v528**（`1.26.12111030-v528-release`）。
 
 实测环境：小米手机（HyperOS / Android 17）+ 米家 **11.11.501**（此前 11.10.623、11.9.705 也验证过）。模块本身支持 Android 9.0（API 28）及以上。钩子全部按"形状指纹"定位而不是写死混淆类名，米家小版本升级大概率仍然有效。
 
@@ -249,6 +249,7 @@ adb shell run-as com.mijia.devicesim cat files/calllog.json
 
 | 版本 | 内容 |
 |---|---|
+| v528 | 仓库卫生收口：签名库移出版本库（`keystore/` 进 `.gitignore`，构建仍读本机文件）、删 `HookScout` 三个无调用方法、清两处未用 import、`VoiceCsv` 注释指向已删的 `VoiceRulesActivity` 修正；行为不变 |
 | v527 | 清最后一批死物：删掉无入口的 VoiceRulesActivity 壳与从未读取的 voice.example.json，README 两处过期数字（模块表、单测 79→234）改正；历史 APK 清掉 836 MB |
 | v526 | 全局死代码清理：删 28 个无调用点的成员（旧备份接口、诊断接口、历史工具方法）、一个从未安装的 CACHE_BY hook、只写不读的偏好项和一条无用权限，净减 269 行；行为不变 |
 | v525 | 全面屏适配收尾整理：`EdgeToEdge` 去掉用不上的参数、内部方法收私有、顶栏查找合并成单一递归入口，注释改成当前做法；删掉 v521～v523 白色层留下的过期说明（视觉与 v524 一致） |
@@ -454,7 +455,7 @@ gradle :app:assembleRelease --offline --no-daemon
 ```
 
 - 产物：`build/release/米家设备模拟-<versionName>-release.apk`（同时保留 `app/build/outputs/apk/release/app-release.apk`）。
-- 签名：使用仓库内 `keystore/mijia-sim-release.p12`（alias `mijia-sim`，RSA 4096）。口令不入库：由环境变量 `MIJIA_SIM_KS_PASS` 或 `-PksPass=...` 传入，缺失时按空口令尝试。证书 SHA-256（两种写法等价，按所用工具对照）：
+- 签名：使用本机 `keystore/mijia-sim-release.p12`（alias `mijia-sim`，RSA 4096）。该文件自 v527 起已移出版本库（`.gitignore` 忽略 `keystore/`），干净 clone 后需自行放入，否则 `assembleRelease` 会因找不到签名文件失败。口令不入库：由环境变量 `MIJIA_SIM_KS_PASS` 或 `-PksPass=...` 传入，缺失时按空口令尝试。证书 SHA-256（两种写法等价，按所用工具对照）：
   - 连续格式：`30de2d8612a847920d76c373fdd3a52fd418c17ce00a297a5ed5e765579c37d6`
   - 带冒号格式：`30:de:2d:86:12:a8:47:92:0d:76:c3:73:fd:d3:a5:2f:d4:18:c1:7c:e0:0a:29:7a:5e:d5:e7:65:57:9c:37:d6`
 
