@@ -48,13 +48,13 @@ public class AutoMapV513Test {
 
     @Test
     public void 中文名与显示串() {
-        assertEquals("自动", HaAutoMapper.zhOf("auto"));
-        assertEquals("送风", HaAutoMapper.zhOf("fan_only"));
-        assertEquals("关闭", HaAutoMapper.zhOf("off"));
-        assertEquals("制冷", HaAutoMapper.zhOf("cool"));
-        assertEquals("自动（auto）", HaAutoMapper.displayOf("auto"));
-        assertEquals("1档", HaAutoMapper.displayOf("1档"));
-        assertEquals("", HaAutoMapper.zhOf("weird_mode"));
+        assertEquals("自动", HaText.zhOf("auto"));
+        assertEquals("送风", HaText.zhOf("fan_only"));
+        assertEquals("关闭", HaText.zhOf("off"));
+        assertEquals("制冷", HaText.zhOf("cool"));
+        assertEquals("自动（auto）", HaText.displayOf("auto"));
+        assertEquals("1档", HaText.displayOf("1档"));
+        assertEquals("", HaText.zhOf("weird_mode"));
     }
 
     @Test

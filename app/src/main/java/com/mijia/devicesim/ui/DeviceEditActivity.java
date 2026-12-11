@@ -42,6 +42,7 @@ import com.mijia.devicesim.R;
 import com.mijia.devicesim.bridge.ForwardAligner;
 import com.mijia.devicesim.bridge.ForwardBridge;
 import com.mijia.devicesim.bridge.HaAutoMapper;
+import com.mijia.devicesim.bridge.HaText;
 import com.mijia.devicesim.bridge.HaBridge;
 import com.mijia.devicesim.bridge.HaEntity;
 import com.mijia.devicesim.bridge.HaRuleProbe;
@@ -1970,7 +1971,7 @@ public class DeviceEditActivity extends AppCompatActivity {
                     raws.add("");
                     alts.add(null);
                     for (String hv : s.options) {
-                        shown.add(HaAutoMapper.displayOf(hv));
+                        shown.add(HaText.displayOf(hv));
                         raws.add(hv);
                         alts.add(null);
                     }

@@ -174,9 +174,9 @@ public final class HaAutoMapper {
                 sb.append(s.mi).append(' ');
                 if (s.miLabel != null && !s.miLabel.isEmpty()) sb.append(s.miLabel).append(' ');
                 if (s.hasAlt()) {
-                    sb.append("→ ").append(shortId(s.altEntity));
+                    sb.append("→ ").append(HaText.shortId(s.altEntity));
                 } else if (s.ha != null && !s.ha.trim().isEmpty()) {
-                    sb.append("→ ").append(displayOf(s.ha));
+                    sb.append("→ ").append(HaText.displayOf(s.ha));
                 } else {
                     sb.append("→ （HA 无对应）");
                 }
@@ -1207,7 +1207,7 @@ public final class HaAutoMapper {
                 continue;
             }
             listed.add(mi);
-            Slot s = new Slot(mi, labelOf(v));
+            Slot s = new Slot(mi, HaText.labelOf(v));
             s.options.addAll(ha);
             String hit = matchHa(s, v, ha);
             if (hit != null) {
@@ -1261,7 +1261,7 @@ public final class HaAutoMapper {
         }
         if (!p.extraHa.isEmpty()) {
             if (w.length() > 0) w.append("；");
-            w.append("HA 还多出 ").append(joinStrings(p.extraHa)).append("，米家没有对应值");
+            w.append("HA 还多出 ").append(HaText.joinStrings(p.extraHa)).append("，米家没有对应值");
         }
         p.warning = w.toString();
     }
@@ -1287,7 +1287,7 @@ public final class HaAutoMapper {
             s.ha = ha.get(idx);
             s.inferred = true;
         }
-        p.warning = "HA 有 " + n + " 档、米家 " + m + " 档，已按等距挑（" + joinStrings(ha) + "），"
+        p.warning = "HA 有 " + n + " 档、米家 " + m + " 档，已按等距挑（" + HaText.joinStrings(ha) + "），"
                 + "下面可以逐档改选";
     }
 
@@ -1321,7 +1321,7 @@ public final class HaAutoMapper {
                 continue;
             }
             listed.add(mi);
-            Slot s = new Slot(mi, labelOf(v));
+            Slot s = new Slot(mi, HaText.labelOf(v));
             s.options.addAll(options);
             all.add(s);
         }
@@ -1353,7 +1353,7 @@ public final class HaAutoMapper {
     private static void fillLevelPercentSlots(Proposal p, MiotSpec.Prop prop, String haAttr) {
         List<Slot> gears = new ArrayList<Slot>();
         for (Slot s : collectGears(prop, new ArrayList<String>())) {
-            String label = canonical(s.miLabel);
+            String label = HaText.canonical(s.miLabel);
             if (label.contains("自动") || label.equals("auto")
                     || label.contains("关") || label.equals("off")
                     || label.contains("空") || label.contains("停")
@@ -1389,7 +1389,7 @@ public final class HaAutoMapper {
         p.detail = "HA→米家读 attributes." + haAttr + "；米家→HA 下发 "
                 + p.numService + "(" + p.numAttr + ")，双向按最近挡位取整";
         p.warning = "HA 是无极调节（0-100），米家是 " + n + " 个固定挡位；推断为 "
-                + joinStrings(options) + "%，勾选前请核对";
+                + HaText.joinStrings(options) + "%，勾选前请核对";
     }
 
     /**
@@ -1406,7 +1406,7 @@ public final class HaAutoMapper {
         if (p == null || !p.round || p.percentCand.isEmpty()) return 0;
         List<Slot> keep = new ArrayList<Slot>();
         for (Slot s : p.slots) {
-            String lb = canonical(s.miLabel);
+            String lb = HaText.canonical(s.miLabel);
             // 自动档绑的是「102」这类编码值，不是百分比，不参与重算
             if (lb.contains("自动") || lb.equals("auto")
                     || lb.contains("关") || lb.equals("off")
@@ -1426,7 +1426,7 @@ public final class HaAutoMapper {
         }
         int total = 0;
         for (Slot s : p.slots) {
-            String lb = canonical(s.miLabel);
+            String lb = HaText.canonical(s.miLabel);
             if (lb.contains("自动") || lb.equals("auto") || lb.contains("关") || lb.equals("off")
                     || lb.contains("空") || lb.contains("停")) continue;
             total++;
@@ -1475,7 +1475,7 @@ public final class HaAutoMapper {
             }
         }
         if (merged > 0) {
-            p.warning = "HA 侧只有 " + k + " 个百分比值（" + joinStrings(avail) + "%），"
+            p.warning = "HA 侧只有 " + k + " 个百分比值（" + HaText.joinStrings(avail) + "%），"
                     + "米家 " + n + " 档放不下，已把 " + drop + " 并到相邻档；"
                     + "这几档在 HA 上分不出来，改它们时 HA 仍显示相邻档的百分比";
         }
@@ -1647,7 +1647,7 @@ public final class HaAutoMapper {
         String autoHa = null;
         List<Slot> gears = new ArrayList<Slot>();
         for (Slot s : collectGears(prop, candRaw)) {
-            String label = canonical(s.miLabel);
+            String label = HaText.canonical(s.miLabel);
             boolean isAuto = label.contains("自动") || label.equals("auto");
             if (isAuto || label.contains("关") || label.equals("off")
                     || label.contains("空") || label.contains("停")) {
@@ -1669,7 +1669,7 @@ public final class HaAutoMapper {
         Slot maxSlot = null;
         if (gears.size() > 1) {
             Slot top = gears.get(gears.size() - 1);
-            String tl = canonical(top.miLabel);
+            String tl = HaText.canonical(top.miLabel);
             if (tl.contains("max") || tl.contains("最大")
                     || tl.contains("最强") || tl.contains("强力")) {
                 maxSlot = top;
@@ -1798,10 +1798,10 @@ public final class HaAutoMapper {
         addToken(tokens, v.description);
         addToken(tokens, String.valueOf(v.value));
         for (String hv : ha) {
-            String hc = canonical(hv);
+            String hc = HaText.canonical(hv);
             if (hc.isEmpty()) continue;
             for (String token : tokens) {
-                String tf = canonical(token);
+                String tf = HaText.canonical(token);
                 if (tf.isEmpty()) continue;
                 if (tf.equals(hc) || tf.contains(hc) || hc.contains(tf)
                         || sameFamily(token, hv)) return hv;
@@ -1829,7 +1829,7 @@ public final class HaAutoMapper {
             String g = guessFanLevel(p, s, ha);
             if (g != null) return g;
         }
-        String label = canonical(s.miLabel);
+        String label = HaText.canonical(s.miLabel);
         if (label.contains("空") || label.contains("关") || label.equals("off")) {
             String off = findOption(ha, "off");
             if (off != null) return off;
@@ -1871,93 +1871,12 @@ public final class HaAutoMapper {
     }
 
     private static String findOption(List<String> ha, String token) {
-        for (String hv : ha) if (token.equals(canonical(hv))) return hv;
+        for (String hv : ha) if (token.equals(HaText.canonical(hv))) return hv;
         // medium / mid 都认
         if ("medium".equals(token)) {
-            for (String hv : ha) if ("mid".equals(canonical(hv))) return hv;
+            for (String hv : ha) if ("mid".equals(HaText.canonical(hv))) return hv;
         }
         return null;
-    }
-
-    private static String labelOf(MiotSpec.ValueUnit v) {
-        if (v.comment != null && !v.comment.trim().isEmpty()) return v.comment.trim();
-        if (v.description != null && !v.description.trim().isEmpty()) return v.description.trim();
-        return String.valueOf(v.value);
-    }
-
-    private static String joinStrings(List<String> list) {
-        StringBuilder sb = new StringBuilder();
-        for (String s : list) {
-            if (sb.length() > 0) sb.append("/");
-            sb.append(s);
-        }
-        return sb.toString();
-    }
-
-    /** 枚举同义词归一：中英文、常见写法都落到同一个 token。*/
-    private static String canonical(String s) {
-        if (s == null) return "";
-        String v = s.toLowerCase(Locale.ROOT)
-                .replace("_", "").replace("-", "").replace(" ", "")
-                .replace("·", "").replace("/", "");
-        switch (v) {
-            case "制冷":
-            case "冷":
-            case "cooling":
-            case "cool":
-                return "cool";
-            case "制热":
-            case "热":
-            case "heating":
-            case "heat":
-                return "heat";
-            case "除湿":
-            case "dehumidify":
-            case "dry":
-                return "dry";
-            case "送风":
-            case "风扇":
-            case "风扇模式":
-            case "fan":
-            case "fanon":
-                return "fanonly";
-            case "自动":
-            case "automatic":
-            case "auto":
-                return "auto";
-            case "关机":
-            case "关闭":
-            case "关":
-            case "off":
-                return "off";
-            case "开":
-            case "开启":
-            case "on":
-                return "on";
-            case "低":
-            case "低速":
-            case "low":
-                return "low";
-            case "中":
-            case "中速":
-            case "mid":
-            case "medium":
-                return "medium";
-            case "高":
-            case "高速":
-            case "high":
-                return "high";
-            case "上下":
-            case "垂直":
-            case "vertical":
-                return "vertical";
-            case "左右":
-            case "水平":
-            case "horizontal":
-                return "horizontal";
-            default:
-                return v;
-        }
     }
 
     /* ---------- 米家属性查找 ---------- */
@@ -2145,8 +2064,8 @@ public final class HaAutoMapper {
 
     /** 两个名字是不是同一族（同一组同义词里都出现即算）。*/
     private static boolean sameFamily(String a, String b) {
-        String ca = canonical(a);
-        String cb = canonical(b);
+        String ca = HaText.canonical(a);
+        String cb = HaText.canonical(b);
         if (ca.isEmpty() || cb.isEmpty()) return false;
         if (ca.equals(cb) || ca.contains(cb) || cb.contains(ca)) return true;
         for (String[] group : MODE_SYNONYMS) {
@@ -2158,51 +2077,6 @@ public final class HaAutoMapper {
             if (ia && ib) return true;
         }
         return false;
-    }
-
-    /** HA 常见模式值的中文名（界面与预览用）；认不出的返回空串。*/
-    public static String zhOf(String haValue) {
-        if (haValue == null) return "";
-        String v = haValue.trim().toLowerCase(Locale.ROOT);
-        switch (v) {
-            case "auto": return "自动";
-            case "off": return "关闭";
-            case "on": return "开启";
-            case "fan_only": return "送风";
-            case "cool": return "制冷";
-            case "heat": return "制热";
-            case "dry": return "除湿";
-            case "heat_cool": return "自动冷热";
-            case "low": return "低";
-            case "medium": return "中";
-            case "high": return "高";
-            case "medium_low": return "中低";
-            case "medium_high": return "中高";
-            case "eco": return "节能";
-            case "sleep": return "睡眠";
-            case "boost": return "强力";
-            case "quiet": return "静音";
-            case "away": return "离家";
-            case "home": return "在家";
-            case "performance": return "高效";
-            case "manual": return "手动";
-            case "swing": return "摆风";
-            default: return "";
-        }
-    }
-
-    /** 界面显示串：认识的加中文，「自动（auto）」；不认识就原样。*/
-    public static String displayOf(String haValue) {
-        String zh = zhOf(haValue);
-        if (zh.isEmpty()) return haValue == null ? "" : haValue;
-        return zh + "（" + haValue + "）";
-    }
-
-    /** 实体 id 只留 object_id，用于紧凑提示。*/
-    public static String shortId(String entityId) {
-        if (entityId == null) return "";
-        int dot = entityId.indexOf('.');
-        return dot > 0 ? entityId.substring(dot + 1) : entityId;
     }
 
     /** 名字里的档位数字：「1档」→1、「档3」→3、「2」→2；不是数字档返回 0。*/
@@ -2455,7 +2329,7 @@ public final class HaAutoMapper {
             // v510：以前只说「没认出」，用户还得自己翻 2000 多条实体找。
             // 这里把还空着、分数够得上匹配线的实体附在后面（只是建议，不写进 haMap）。
             List<String> cands = topCandidates(p, pool, usedE, shared);
-            if (!cands.isEmpty()) note += "　候选：" + joinStrings(cands);
+            if (!cands.isEmpty()) note += "　候选：" + HaText.joinStrings(cands);
             plan.notes.add(note);
         }
         return plan;
@@ -2574,7 +2448,6 @@ public final class HaAutoMapper {
         if ("media_player".equals(domain)) return new String[]{"media_player.select_source", "source"};
         return null;
     }
-
 
     /** 某个属性没落位时，从还没被占用的实体里挑最像的两条，附在 notes 里给用户手补。*/
     private static List<String> topCandidates(MiotSpec.Prop p, List<HaEntity> pool,
@@ -2926,7 +2799,7 @@ public final class HaAutoMapper {
                 overflow++;
                 continue;
             }
-            Slot s = new Slot(mi, labelOf(v));
+            Slot s = new Slot(mi, HaText.labelOf(v));
             s.tier = true;
             s.ha = trimNum(hv);
             s.options.add(s.ha);
@@ -3282,7 +3155,7 @@ public final class HaAutoMapper {
                 } catch (Exception bad) {
                     continue;
                 }
-                if (!labels.containsKey(Integer.valueOf(mi))) labels.put(Integer.valueOf(mi), labelOf(v));
+                if (!labels.containsKey(Integer.valueOf(mi))) labels.put(Integer.valueOf(mi), HaText.labelOf(v));
                 if (!rows.containsKey(Integer.valueOf(mi)) && !order.contains(Integer.valueOf(mi))) {
                     order.add(Integer.valueOf(mi));
                 }
