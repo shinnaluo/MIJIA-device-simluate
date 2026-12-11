@@ -2282,17 +2282,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
     }
 
     private LinearLayout card() {
-        LinearLayout c = new LinearLayout(this);
-        c.setOrientation(LinearLayout.VERTICAL);
-        // 跟设备编辑页表单卡用同一张底：bg_glass_card_faint（更透，能透出背景色斑）
-        c.setBackgroundResource(R.drawable.bg_glass_card_faint);
-        int p = dp(14);
-        c.setPadding(p, p, p, p);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(10);
-        c.setLayoutParams(lp);
-        return c;
+        return Ui.card(this);
     }
 
     private TextView section(String title) {

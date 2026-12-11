@@ -16,10 +16,10 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 /**
- * v428：设备库在线更新（保留离线可用）。
+ * v428：型号库在线更新（保留离线可用）。
  *
  * <p>机内始终有一份兜底目录：APK 里打包的 {@code assets/catalog/catalog.bin}。
- * 用户点了「更新设备库」才去仓库取最新的一份，校验（gzip 可解 + JSON 合法 + ts 更新）
+ * 用户点了「更新型号库」才去仓库取最新的一份，校验（gzip 可解 + JSON 合法 + ts 更新）
  * 通过后写进 {@code files/catalog-synced.bin}，和「同步米家目录」共用同一个快照通道。
  * 所以没网、下载失败、文件损坏，都只是这次更新失败，型号库照旧能用。
  *
@@ -56,7 +56,7 @@ public final class CatalogUpdater {
     private CatalogUpdater() {
     }
 
-    /** 用户可在设备库页把更新源指到自己的镜像，存偏好即可，不必重编 APK。*/
+    /** 用户可在型号库页把更新源指到自己的镜像，存偏好即可，不必重编 APK。*/
     private static final String PREF = "catalog_updater";
     private static final String KEY_URL = "source_url";
 
@@ -160,7 +160,7 @@ public final class CatalogUpdater {
                 r = DeviceCatalog.installFromGz(ctx, in);
             }
             tmp.delete();
-            return new Result(true, "设备库已更新到 " + r.ts + "（" + r.models + " 个型号）",
+            return new Result(true, "型号库已更新到 " + r.ts + "（" + r.models + " 个型号）",
                     r.models, r.ts, r.catalog);
         } catch (Throwable t) {
             tmp.delete();
@@ -178,7 +178,7 @@ public final class CatalogUpdater {
     }
 
     /**
-     * 试一下这个地址能不能出设备库：只拉前 64KB 解个数据时间戳，不安装。
+     * 试一下这个地址能不能出型号库：只拉前 64KB 解个数据时间戳，不安装。
      * 换源时先验一遍，地址写错当场就知道，不用等一整轮下载失败。
      */
     public static Result probe(Context ctx, String url) {
@@ -203,11 +203,11 @@ public final class CatalogUpdater {
             }
             long ts = peekTs(tmp);
             if (ts <= 0) {
-                return new Result(false, "能下到文件，但解不出数据时间戳，不像设备库", 0, 0, null);
+                return new Result(false, "能下到文件，但解不出数据时间戳，不像型号库", 0, 0, null);
             }
             String when = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.ROOT)
                     .format(new java.util.Date(ts * 1000L));
-            return new Result(true, "地址可用，远端设备库更新于 " + when, 0, ts, null);
+            return new Result(true, "地址可用，远端型号库更新于 " + when, 0, ts, null);
         } catch (Throwable t) {
             String m = t.getMessage();
             if (m == null || m.trim().isEmpty()) m = t.getClass().getSimpleName();

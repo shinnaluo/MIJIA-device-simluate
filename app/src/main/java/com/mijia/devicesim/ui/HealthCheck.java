@@ -273,7 +273,7 @@ public final class HealthCheck {
             Log.w("语音口令体检失败: " + t);
         }
 
-        // ⑩ 设备库是不是落后：读启动时静默检查记下的时间戳，体检本身不联网。
+        // ⑩ 型号库是不是落后：读启动时静默检查记下的时间戳，体检本身不联网。
         try {
             long remote = com.mijia.devicesim.core.CatalogUpdater.knownRemoteTs(ctx);
             com.mijia.devicesim.core.DeviceCatalog cur
@@ -283,16 +283,16 @@ public final class HealthCheck {
             if (remote > 0 && local > 0 && remote > local) {
                 long days = (remote - local) / 86400L;
                 if (days <= 0) days = 1;
-                r.checks.add(new Check(WARN, "设备库落后 " + days + " 天",
-                        "本机 " + models + " 个型号，仓库里有更新的目录；到设备库页「从仓库更新设备库」即可。",
+                r.checks.add(new Check(WARN, "型号库落后 " + days + " 天",
+                        "本机 " + models + " 个型号，仓库里有更新的目录；到型号库页「从仓库更新型号库」即可。",
                         null));
             } else if (remote > 0) {
-                r.checks.add(new Check(OK, "设备库", models + " 个型号，已经是仓库最新。", null));
+                r.checks.add(new Check(OK, "型号库", models + " 个型号，已经是仓库最新。", null));
             } else if (local > 0) {
-                r.checks.add(new Check(OK, "设备库", models + " 个型号（还没查过仓库，离线也能用）。", null));
+                r.checks.add(new Check(OK, "型号库", models + " 个型号（还没查过仓库，离线也能用）。", null));
             }
         } catch (Throwable t) {
-            Log.w("设备库体检失败: " + t);
+            Log.w("型号库体检失败: " + t);
         }
 
         // ⑪ root 授权：重启作用域依赖它，也是导入配置后自动重启的前提。

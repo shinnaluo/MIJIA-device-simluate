@@ -138,10 +138,15 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     /** 「更新日志」独立滚动块最多展示的条数，历史再长也不把弹窗拖成一本册子。*/
     private static final int CHANGELOG_SHOWN = 20;
     /**
-     * 上一步批量/整组操作的逆操作。批量改房间、批量启停、整组改名都只记"改之前是什么"，
-     * 点一下撤销就原样写回；只保留最近一次，够用且不会让人以为能无限回退。
+     * 最近几步批量/整组操作的逆操作（v529 起是栈，最多 {@link #UNDO_DEPTH} 步）。
+     *
+     * <p>批量改房间、批量启停、整组改名、拖拽排序都只记「改之前是什么」，点撤销就原样写回。
+     * 以前只留最近一步：连改两次房间，第一次就再也退不回去。现在后进先出，
+     * 每撤销一步自动把下一步的文案顶到撤销条上。
      */
-    private BatchUndo lastUndo;
+    private final java.util.ArrayDeque<BatchUndo> undoStack = new java.util.ArrayDeque<>();
+    /** 撤销最多能退几步；再深的就直接走「恢复上一版配置」。*/
+    private static final int UNDO_DEPTH = 5;
     /** 一次拖拽开始前的设备顺序；松手时和当前顺序比对，变了就给一条撤销。*/
     private List<SimDevice> dragStartOrder;
     /** 搜索输入防抖：连续敲字只重建一次列表（设备多时逐字 notifyDataSetChanged 会掉帧）。*/
@@ -478,10 +483,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         b.batchExport.setOnClickListener(v -> batchExport());
         b.batchDelete.setOnClickListener(v -> batchDelete());
         b.undoDo.setOnClickListener(v -> doUndo());
-        b.undoClose.setOnClickListener(v -> {
-            lastUndo = null;
-            b.undoBar.setVisibility(View.GONE);
-        });
+        b.undoClose.setOnClickListener(v -> b.undoBar.setVisibility(View.GONE));
         updateSortButtons();   // 开局不排序：两颗都是空闲态，列表就是配置里存的原顺序
 
         // 「更多」页：状态块、总开关下面就是原来 ⋮ 菜单的逐行入口
@@ -2036,7 +2038,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                     refreshStatus();
                     adapter.reload();
                     if (ok && !undo.isEmpty()) {
-                        lastUndo = undo;
+                        pushUndo(undo);
                         showUndoBar();
                     }
                     if (ok) {
@@ -2116,7 +2118,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                     boolean ok = persistQuietOrdered();
                     refreshStatus();
                     if (ok) {
-                        lastUndo = undo;
+                        pushUndo(undo);
                         showUndoBar();
                     }
                     if (ok) {
@@ -2144,7 +2146,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         boolean ok = persistQuiet();
         refreshStatus();
         if (ok) {
-            lastUndo = undo;
+            pushUndo(undo);
             showUndoBar();
         }
         if (ok) {
@@ -2180,6 +2182,13 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     }
 
     /** 搜索命中台数：有词时显示，没有就收起，避免"列表怎么空了"没个交代。*/
+    /**
+     * 设备页搜索命中提示，兼做「全局搜索」（v529）。
+     *
+     * <p>以前这里只数设备：「想加个灯，先看看有没有」得先切到型号库再搜一遍。
+     * 现在顺手查一眼目录，命中就在提示下面挂一条可点的跳转，点进去直接挑型号新增，
+     * 不用来回切 tab。语音表有自己的搜索框，不在这里重复。
+     */
     private void updateSearchHit() {
         if (b == null) return;
         if (filter == null || filter.isEmpty()) {
@@ -2187,9 +2196,56 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             return;
         }
         int n = adapter == null ? 0 : adapter.countShown();
-        b.searchHit.setText(n == 0 ? "没搜到「" + filter + "」相关的设备"
-                : "搜到 " + n + " 台（按名称 / 房间 / 型号 / DID 匹配）");
+        List<com.mijia.devicesim.core.DeviceCatalog.Item> models = searchCatalogModels(filter);
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(
+                n == 0 ? "没搜到「" + filter + "」相关的设备"
+                        : "搜到 " + n + " 台（按名称 / 房间 / 型号 / DID 匹配）");
+        if (!models.isEmpty()) {
+            final int base = sb.length();
+            sb.append("　型号库还有 ").append(String.valueOf(models.size()))
+                    .append(" 个型号匹配，点这里挑一个新增");
+            sb.setSpan(new android.text.style.ClickableSpan() {
+                @Override
+                public void onClick(@NonNull View v) {
+                    showModelMatches();
+                }
+            }, base, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            b.searchHit.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+            b.searchHit.setHighlightColor(android.graphics.Color.TRANSPARENT);
+        }
+        b.searchHit.setText(sb);
         b.searchHit.setVisibility(View.VISIBLE);
+    }
+
+    /** 当前搜索词在型号目录里的命中（目录还没加载就返回空，不为了搜索去同步加载）。*/
+    private List<com.mijia.devicesim.core.DeviceCatalog.Item> searchCatalogModels(String query) {
+        try {
+            com.mijia.devicesim.core.DeviceCatalog c = com.mijia.devicesim.core.DeviceCatalog.cached();
+            if (c == null || query == null || query.isEmpty()) return java.util.Collections.emptyList();
+            return c.search(query, 200);
+        } catch (Throwable t) {
+            return java.util.Collections.emptyList();
+        }
+    }
+
+    /** 型号命中列表：点一行就直接按这个型号新增一台模拟设备。*/
+    private void showModelMatches() {
+        final List<com.mijia.devicesim.core.DeviceCatalog.Item> hits = searchCatalogModels(filter);
+        if (hits.isEmpty()) return;
+        final String[] rows = new String[hits.size()];
+        for (int i = 0; i < hits.size(); i++) {
+            com.mijia.devicesim.core.DeviceCatalog.Item it = hits.get(i);
+            rows[i] = it.name + "\n" + it.model;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("型号库匹配「" + filter + "」共 " + hits.size() + " 个")
+                .setItems(rows, (d, which) -> {
+                    String model = hits.get(which).model;
+                    ensureLibrary();
+                    if (libraryPage != null) libraryPage.createDevice(model);
+                })
+                .setNegativeButton(R.string.action_cancel, null)
+                .show();
     }
 
     /**
@@ -2231,7 +2287,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                     refreshStatus();
                     adapter.reload();
                     if (ok) {
-                        lastUndo = undo;
+                        pushUndo(undo);
                         showUndoBar();
                     }
                     if (ok) {
@@ -2245,21 +2301,38 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 .show();
     }
 
-    /** 弹出撤销条。只保留最近一步，所以文案直接写清楚改了什么。*/
+    /** 记一步可撤销操作；超过 {@link #UNDO_DEPTH} 步就把最早的那步丢掉。*/
+    private void pushUndo(BatchUndo u) {
+        if (u == null) return;
+        undoStack.push(u);
+        while (undoStack.size() > UNDO_DEPTH) undoStack.removeLast();
+    }
+
+    /** 栈顶那一步；没有就返回 null。*/
+    private BatchUndo peekUndo() {
+        return undoStack.peek();
+    }
+
+    /** 弹出撤销条。文案带上还剩几步，连续改几次时知道能退多远。*/
     private void showUndoBar() {
-        if (b == null || lastUndo == null) return;
-        b.undoText.setText("刚改了：" + lastUndo.label + "　点右边可还原");
+        BatchUndo top = peekUndo();
+        if (b == null || top == null) {
+            if (b != null) b.undoBar.setVisibility(View.GONE);
+            return;
+        }
+        int rest = undoStack.size() - 1;
+        b.undoText.setText("刚改了：" + top.label
+                + (rest > 0 ? "（还能再退 " + rest + " 步）" : "") + "　点右边可还原");
         b.undoBar.setVisibility(View.VISIBLE);
     }
 
     /** 还原上一步：按 did 把房间名、启用状态写回操作之前，然后落盘。*/
     private void doUndo() {
-        if (cfg == null || lastUndo == null) {
+        if (cfg == null || peekUndo() == null) {
             toast("没有可撤销的操作");
             return;
         }
-        BatchUndo u = lastUndo;
-        lastUndo = null;
+        BatchUndo u = undoStack.pop();
         b.undoBar.setVisibility(View.GONE);
         int n = 0;
         // 先按原位置把删掉的设备插回去（从后往前插，前面的索引才不会漂）
@@ -2299,6 +2372,8 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         } else {
             toast("撤销没写进配置：存储读不到，改动会在重启后丢失");
         }
+        // 栈里还有更早的一步就把它顶到撤销条上，可以连着往回退
+        showUndoBar();
     }
 
     /* ---------- 列表 ---------- */
@@ -2598,7 +2673,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             if (before != null && cfg != null && !before.equals(cfg.devices)) {
                 BatchUndo undo = new BatchUndo("拖拽调整顺序");
                 undo.order = before;
-                lastUndo = undo;
+                pushUndo(undo);
                 showUndoBar();
             }
             // 手动拖过就是自己排的顺序：排序状态即时作废，两颗按钮回到空闲，别让箭头继续骗人

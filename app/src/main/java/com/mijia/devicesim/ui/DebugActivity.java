@@ -59,13 +59,6 @@ public class DebugActivity extends AppCompatActivity {
 
         b.btnRefresh.setOnClickListener(v -> refresh());
         b.btnClearLog.setOnClickListener(v -> clearCalls());
-        // v364：实时调试包已并入「一键体检」的「导出诊断包」，这里不再单独导出，
-        // 避免两份包各缺一半字段。按钮保留但点了直接跳到体检页的那个按钮。
-        b.btnDump.setText("导出诊断包");
-        b.btnDump.setOnClickListener(v -> {
-            startActivity(new android.content.Intent(DebugActivity.this, HealthActivity.class));
-            Toasts.show(this, "请在「一键体检」点「导出诊断包」");
-        });
         b.reportList.setMovementMethod(new android.text.method.ScrollingMovementMethod());
         b.callLogList.setMovementMethod(new android.text.method.ScrollingMovementMethod());
 

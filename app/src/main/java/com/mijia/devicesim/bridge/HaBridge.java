@@ -24,6 +24,7 @@ import com.mijia.devicesim.core.Log;
 import com.mijia.devicesim.core.SimConfig;
 import com.mijia.devicesim.core.SimDevice;
 import com.mijia.devicesim.core.SpecRepository;
+import com.mijia.devicesim.core.HaServices;
 import com.mijia.devicesim.logic.EchoGate;
 import com.mijia.devicesim.logic.HaTimestamp;
 
@@ -1228,17 +1229,9 @@ public final class HaBridge {
      * 只是打错了地址。这里统一把第一个点换成斜杠。
      * 若用户已经填了斜杠形式（switch/turn_on），保持原样不重复转换。
      */
-    private static String servicePath(String service) {
-        String s = service == null ? "" : service.trim();
-        if (s.contains("/")) return s;
-        int dot = s.indexOf('.');
-        if (dot > 0) s = s.substring(0, dot) + "/" + s.substring(dot + 1);
-        return s;
-    }
-
     private static void postService(final String service, final JSONObject payload, final Context ctx,
                                     final String did, final String model, final String key) {
-        final String path = "/api/services/" + servicePath(service);
+        final String path = "/api/services/" + HaServices.path(service);
         execute(new Runnable() {
             @Override
             public void run() {

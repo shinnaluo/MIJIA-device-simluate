@@ -628,16 +628,7 @@ public class HealthActivity extends AppCompatActivity {
     // ---------- UI 辅助 ----------
 
     private LinearLayout card() {
-        LinearLayout c = new LinearLayout(this);
-        c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackgroundResource(R.drawable.bg_glass_card_faint);
-        int p = dp(14);
-        c.setPadding(p, p, p, p);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(10);
-        c.setLayoutParams(lp);
-        return c;
+        return Ui.card(this);
     }
 
     private TextView text(String s, int sp, boolean bold, int color) {

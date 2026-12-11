@@ -28,6 +28,27 @@ public final class Ui {
         return Math.round(TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_DIP, v, ctx.getResources().getDisplayMetrics()));
     }
+
+    /**
+     * 页面里的「玻璃卡」容器（v529 收口）。
+     *
+     * <p>体检页和语音页各自写了一份一模一样的：{@code bg_glass_card_faint} 底、
+     * 14dp 内边距、10dp 卡间距。两处只要有一边改刻度，同一屏里就会出现两种卡片。
+     */
+    public static android.widget.LinearLayout card(Context ctx) {
+        android.widget.LinearLayout c = new android.widget.LinearLayout(ctx);
+        c.setOrientation(android.widget.LinearLayout.VERTICAL);
+        c.setBackgroundResource(com.mijia.devicesim.R.drawable.bg_glass_card_faint);
+        int p = dp(ctx, 14);
+        c.setPadding(p, p, p, p);
+        android.widget.LinearLayout.LayoutParams lp2 =
+                new android.widget.LinearLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp2.bottomMargin = dp(ctx, 10);
+        c.setLayoutParams(lp2);
+        return c;
+    }
     /** 统一的小标题/说明文字工厂：字号（sp）、是否加粗、颜色。*/
     public static android.widget.TextView text(Context ctx, String s, int sp, boolean bold, int color) {
         android.widget.TextView tv = new android.widget.TextView(ctx);

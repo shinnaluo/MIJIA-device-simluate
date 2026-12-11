@@ -251,7 +251,7 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
         return b == null ? null : b.modelList;
     }
 
-    /* ---------- 型号库自己的菜单（宿主只在设备库 tab 转发过来） ---------- */
+    /* ---------- 型号库自己的菜单（宿主只在型号库 tab 转发过来） ---------- */
 
     /** 同步目录 / 恢复内置 / 导入 spec / 导出型号库都收在这里，界面把高度留给列表。*/
     boolean onCreateOptionsMenu(Menu menu) {
@@ -436,7 +436,7 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
         box.addView(tip);
 
         new androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle("设备库更新源")
+                .setTitle("型号库更新源")
                 .setView(box)
                 .setPositiveButton("检查并更新", (d, w) -> {
                     final String url = et.getText().toString().trim();
@@ -461,14 +461,14 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
                             } else {
                                 // 不通也给个选择：源可能是内网、要走代理，或临时挂了
                                 new androidx.appcompat.app.AlertDialog.Builder(this)
-                                        .setTitle("这个地址取不到设备库")
+                                        .setTitle("这个地址取不到型号库")
                                         .setMessage(pr.message + "\n\n可以稍后再更新；"
                                                 + "要继续用这个源，点「仍然保存」。")
                                         .setPositiveButton("仍然保存", (d2, w2) -> {
                                             try {
                                                 CatalogUpdater.setSourceUrl(this,
                                                         toDefault ? "" : url);
-                                                Toasts.show(this, "已保存，稍后再点「从仓库更新设备库」");
+                                                Toasts.show(this, "已保存，稍后再点「从仓库更新型号库」");
                                             } catch (Throwable ignored) {
                                             }
                                         })
@@ -504,7 +504,7 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
         if (syncing) return;
         syncing = true;
         invalidateOptionsMenu();
-        b.libraryHint.setText("正在从仓库检查设备库…");
+        b.libraryHint.setText("正在从仓库检查型号库…");
         new Thread(() -> {
             CatalogUpdater.Result r = CatalogUpdater.update(this);
             if (r.ok) CatalogUpdater.setLastOrigin(this, "仓库");
@@ -1300,6 +1300,11 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
         } else {
             Toasts.show(this, R.string.msg_spec_not_imported);
         }
+    }
+
+    /** 给宿主（设备页的全局搜索）用：按型号直接走一遍「新建设备」流程。*/
+    public void createDevice(String model) {
+        createDeviceWith(model);
     }
 
     private void createDeviceWith(String model) {
