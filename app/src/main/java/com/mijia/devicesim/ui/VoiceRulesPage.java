@@ -32,6 +32,7 @@ import com.mijia.devicesim.R;
 import com.mijia.devicesim.core.ConfigChannel;
 import com.mijia.devicesim.core.ConfigRepository;
 import com.mijia.devicesim.core.Consts;
+import com.mijia.devicesim.core.HaHealth;
 import com.mijia.devicesim.core.SimConfig;
 import com.mijia.devicesim.core.SimDevice;
 import com.mijia.devicesim.voice.AliasUtil;
@@ -39,6 +40,7 @@ import com.mijia.devicesim.voice.DeviceOrder;
 import com.mijia.devicesim.voice.VoiceAutoGen;
 import com.mijia.devicesim.voice.VoiceCsv;
 import com.mijia.devicesim.voice.VoiceMatcher;
+import com.mijia.devicesim.voice.VoiceRuleEdit;
 import com.mijia.devicesim.voice.VoiceRuleGrouping;
 import com.mijia.devicesim.voice.VoiceRuleStore;
 
@@ -99,6 +101,9 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
     private ScrollView mScroll;
     private LinearLayout mList;
     private TextView mDiagText;
+    /** v543：逐条维护卡默认收起，展开后才建行（上百条口令时不必每次渲染都建一遍）。*/
+    private boolean mMaintExpanded = false;
+
     /** v331：状态卡 / 诊断明细 / 别名与默认指令输入框，默认都收起。 */
     private boolean mStatusExpanded = false;
     private boolean mDiagExpanded = false;
@@ -197,6 +202,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         mList.addView(probeCard(cfg));
         buildDiagnosisCard();
         buildEffectSection(cfg);
+        mList.addView(maintCard(cfg));
     }
 
     /** 顶部操作栏：刷新 / 生成，以及导出 / 导入 / 回退到备份（v448 从 9 颗压到 5 颗）。*/
@@ -338,7 +344,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         searchBar.setGravity(Gravity.CENTER_VERTICAL);
         EditText search = new UiInput(this);
         search.setSingleLine(true);
-        search.setTextSize(13);
+        Ui.textSize(search, 13f);
         search.setTextColor(C_TEXT);
         search.setHintTextColor(C_SUB);
         search.setHint("搜口令 / 房间 / 设备名");
@@ -484,6 +490,236 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         return c;
     }
 
+    // ---------------- v543：逐条维护 ----------------
+
+    /** 逐条维护卡：改一条口令的说法、删一条，不用整表导出再导入。*/
+    private LinearLayout maintCard(final VoiceRuleStore.Config cfg) {
+        LinearLayout c = card();
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = text("逐条维护（改说法 / 删一条）", 15, true, C_TEXT);
+        title.setLayoutParams(weight(1f));
+        final TextView caret = text(mMaintExpanded ? "▴" : "▾", 15, false, C_SUB);
+        caret.setGravity(Gravity.END);
+        head.addView(title);
+        head.addView(caret);
+        c.addView(head);
+
+        TextView hint = text("只改「喊什么」，服务、实体、参数原样保留；改动可在「回退到备份」撤销。", 12, false, C_SUB);
+        hint.setPadding(0, dp(6), 0, dp(4));
+        c.addView(hint);
+
+        final LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        c.addView(body);
+        head.setOnClickListener(v -> {
+            mMaintExpanded = !mMaintExpanded;
+            if (mMaintExpanded) {
+                fillMaintRows(body, cfg);
+                body.setVisibility(View.VISIBLE);
+            } else {
+                body.removeAllViews();
+                body.setVisibility(View.GONE);
+            }
+            caret.setText(mMaintExpanded ? "▴" : "▾");
+        });
+        if (mMaintExpanded) {
+            fillMaintRows(body, cfg);
+            body.setVisibility(View.VISIBLE);
+        } else {
+            body.setVisibility(View.GONE);
+        }
+        return c;
+    }
+
+    /** 展开后的内容：搜索框 + 行列表 + 计数。行按需重建，收起时全部丢弃。*/
+    private void fillMaintRows(final LinearLayout body, final VoiceRuleStore.Config cfg) {
+        body.removeAllViews();
+        final EditText search = new UiInput(this);
+        search.setSingleLine(true);
+        Ui.textSize(search, 13f);
+        search.setTextColor(C_TEXT);
+        search.setHintTextColor(C_SUB);
+        search.setHint("搜口令 / 实体，例如「空调」或 climate.");
+        search.setBackgroundResource(R.drawable.bg_glass_pill);
+        search.setPadding(dp(12), dp(6), dp(12), dp(6));
+        body.addView(search);
+        final LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        body.addView(rows);
+        final TextView count = text("", 12, false, C_SUB);
+        count.setPadding(0, dp(4), 0, 0);
+        body.addView(count);
+        rebuildMaintRows(rows, count, cfg, "");
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+                rebuildMaintRows(rows, count, cfg, s == null ? "" : s.toString().trim());
+            }
+        });
+    }
+
+    /** 一次最多建 60 行：口令上百条时全建会卡，靠搜索缩小范围更实际。*/
+    private static final int MAINT_ROW_LIMIT = 60;
+
+    private void rebuildMaintRows(LinearLayout rows, TextView count,
+                                  VoiceRuleStore.Config cfg, String q) {
+        rows.removeAllViews();
+        int matched = 0;
+        int shown = 0;
+        for (VoiceRuleStore.Rule r : cfg.rules) {
+            if (!r.valid()) continue;
+            String ph = r.phrase == null ? "" : r.phrase;
+            String ent = r.entityId == null ? "" : r.entityId;
+            if (!q.isEmpty() && !ph.contains(q) && !ent.contains(q)) continue;
+            matched++;
+            if (shown >= MAINT_ROW_LIMIT) continue;
+            rows.addView(maintRow(r));
+            shown++;
+        }
+        if (matched == 0) {
+            count.setText(q.isEmpty() ? "表里还没有口令" : "没有匹配的口令");
+        } else if (matched > shown) {
+            count.setText("共 " + matched + " 条，先列前 " + shown + " 条；输入关键词缩小范围");
+        } else {
+            count.setText("共 " + matched + " 条");
+        }
+    }
+
+    /** 一行：口令原文 + 改/删按钮；下一行小字是服务与实体，便于确认改的是哪一条。*/
+    private LinearLayout maintRow(final VoiceRuleStore.Rule r) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(0, dp(6), 0, dp(6));
+
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView ph = text(r.phrase == null ? "" : r.phrase, 13, false, C_TEXT);
+        ph.setLayoutParams(weight(1f));
+        Button edit = button("改");
+        Button del = button("删");
+        del.setTextColor(Ui.warn(this));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.leftMargin = dp(4);
+        edit.setLayoutParams(blp);
+        del.setLayoutParams(blp);
+        top.addView(ph);
+        top.addView(edit);
+        top.addView(del);
+        row.addView(top);
+
+        TextView meta = text((r.service == null ? "" : r.service) + " → "
+                + (r.entityId == null ? "" : r.entityId), 11, false, C_SUB);
+        meta.setPadding(0, dp(2), 0, 0);
+        row.addView(meta);
+
+        edit.setOnClickListener(v -> askRename(r));
+        del.setOnClickListener(v -> askDelete(r));
+        return row;
+    }
+
+    /** 改说法：预填原文，保存前先查空 / 超长 / 与同实体旧口令重复。*/
+    private void askRename(final VoiceRuleStore.Rule r) {
+        final EditText input = new UiInput(this);
+        input.setSingleLine(true);
+        Ui.textSize(input, 14f);
+        input.setTextColor(C_TEXT);
+        input.setHintTextColor(C_SUB);
+        input.setBackgroundResource(R.drawable.bg_glass_pill_input);
+        input.setPadding(dp(14), dp(10), dp(14), dp(10));
+        input.setText(r.phrase == null ? "" : r.phrase);
+        if (input.getText() != null) input.setSelection(input.getText().length());
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(6), dp(20), 0);
+        box.addView(input);
+        TextView tip = text("最长 " + VoiceRuleEdit.MAX_PHRASE_LEN
+                + " 字。服务、实体、参数都不变。", 12, false, C_SUB);
+        tip.setPadding(0, dp(6), 0, 0);
+        box.addView(tip);
+
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("改这条口令的说法")
+                .setView(box)
+                .setPositiveButton("保存", (d, w) -> doRename(r, input.getText().toString()))
+                .setNegativeButton(Ui.cancelText(this), null)
+                .show();
+    }
+
+    private void doRename(VoiceRuleStore.Rule r, String newPhrase) {
+        String np = newPhrase == null ? "" : newPhrase.trim();
+        if (np.isEmpty()) {
+            Toasts.show(this, "新说法不能为空");
+            return;
+        }
+        if (np.length() > VoiceRuleEdit.MAX_PHRASE_LEN) {
+            Toasts.show(this, "新说法最多 " + VoiceRuleEdit.MAX_PHRASE_LEN + " 字");
+            return;
+        }
+        String json = currentVoiceJson();
+        if (json == null || json.trim().isEmpty()) {
+            Toasts.show(this, "读不到口令表，先点刷新");
+            return;
+        }
+        if (VoiceRuleEdit.duplicated(json, np, r.service, r.entityId)) {
+            Toasts.show(this, "「" + np + "」已经指向同一个实体了，换个说法");
+            return;
+        }
+        String out = VoiceRuleEdit.rename(json, r.phrase, r.service, r.entityId, np);
+        if (out == null) {
+            Toasts.show(this, "没找到这条口令，表可能刚变过，已刷新");
+            render();
+            return;
+        }
+        if (!VoiceRuleStore.write(this, out)) {
+            Toasts.show(this, "写不进去：配置通道不可用");
+            return;
+        }
+        VoiceRuleStore.notifyChanged(this);
+        render();
+        Toasts.show(this, "已改：「" + r.phrase + "」→「" + np + "」");
+    }
+
+    private void askDelete(final VoiceRuleStore.Rule r) {
+        Ui.confirm(host, "删掉这条口令？",
+                "「" + r.phrase + "」→ " + describe(r)
+                        + "\n\n删掉以后喊这句话不再控制设备；可在「回退到备份」撤销。",
+                "删除", () -> doDelete(r));
+    }
+
+    private void doDelete(VoiceRuleStore.Rule r) {
+        String json = currentVoiceJson();
+        if (json == null || json.trim().isEmpty()) {
+            Toasts.show(this, "读不到口令表，先点刷新");
+            return;
+        }
+        String out = VoiceRuleEdit.remove(json, r.phrase, r.service, r.entityId);
+        if (out == null) {
+            Toasts.show(this, "没找到这条口令，表可能刚变过，已刷新");
+            render();
+            return;
+        }
+        if (!VoiceRuleStore.write(this, out)) {
+            Toasts.show(this, "写不进去：配置通道不可用");
+            return;
+        }
+        VoiceRuleStore.notifyChanged(this);
+        render();
+        Toasts.show(this, "已删「" + r.phrase + "」，可点「回退到备份」撤销");
+    }
+
     /** 一条规则 = 一张小卡（分组识别失败时的兜底）。*/
     private LinearLayout ruleCard(VoiceRuleStore.Rule r) {
         LinearLayout c = card();
@@ -553,7 +789,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         c.addView(hint);
 
         final EditText input = new UiInput(this);
-        input.setTextSize(13);
+        Ui.textSize(input, 13f);
         input.setTextColor(C_TEXT);
         input.setHintTextColor(C_SUB);
         input.setHint("例如：打开除醛仪 / 除醛仪打开 / 主卧空调26度");
@@ -804,7 +1040,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         TextView tv = new TextView(this);
         tv.setText(s);
-        tv.setTextSize(13);
+        Ui.textSize(tv, 13f);
         tv.setLineSpacing(dp(2), 1.15f);
         tv.setPadding(0, dp(3), 0, dp(3));
         return tv;
@@ -834,7 +1070,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         }
         final EditText input = new UiInput(this);
         input.setText(sb.toString());
-        input.setTextSize(13);
+        Ui.textSize(input, 13f);
         input.setTextColor(C_TEXT);
         input.setHintTextColor(C_SUB);
         input.setHint("喊的口令=执行的口令（每行一条）");
@@ -907,7 +1143,8 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
     private LinearLayout aliasCard(final VoiceRuleStore.Config cfg) {
         LinearLayout c = card();
         c.addView(text("设备别名（喊别名也能命中）", 15, true, C_TEXT));
-        TextView hint = text("建议逐台在「编辑设备」设置；此处按设备表顺序批量编辑。", 12, false, C_SUB);
+        TextView hint = text("两台以上才建议在这里批量改；单台改别名去「编辑设备」。"
+                + "两处写的是同一份 voice.json，改完从别的页面回来就会刷新。", 12, false, C_SUB);
         hint.setPadding(0, dp(6), 0, dp(4));
         c.addView(hint);
 
@@ -929,7 +1166,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         }
         final EditText input = new UiInput(this);
         input.setText(sb.toString());
-        input.setTextSize(13);
+        Ui.textSize(input, 13f);
         input.setTextColor(C_TEXT);
         input.setHintTextColor(C_SUB);
         input.setHint("设备名=别名1,别名2（每行一组，顺序同设备表）");
@@ -1034,7 +1271,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         TextView tv = new TextView(this);
         tv.setText(s);
-        tv.setTextSize(13);
+        Ui.textSize(tv, 13f);
         tv.setLineSpacing(dp(2), 1.15f);
         tv.setPadding(0, dp(3), 0, dp(3));
         return tv;
@@ -1070,12 +1307,9 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
             }
         }
         if (warn.length() > 0) {
-            new androidx.appcompat.app.AlertDialog.Builder(this)
-                    .setTitle("别名有重复")
-                    .setMessage(warn.toString() + "\n\n仍按当前内容保存？")
-                    .setPositiveButton("保存", (d, w) -> persistAliases(aliases))
-                    .setNegativeButton("返回修改", null)
-                    .show();
+            // v545：与设备编辑页单台保存同一套措辞与结构，免得同一类冲突在两处用两种说法
+            Ui.confirm(host, "别名有重复", warn + "\n\n仍按当前内容保存？",
+                    "仍然保存", "返回修改", () -> persistAliases(aliases), null);
             return;
         }
         persistAliases(aliases);
@@ -1367,24 +1601,16 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
                     .append(" 条既没填服务/实体、也没填本地转发，写进去也喊不出动作。");
         }
         if (diff.isEmpty() && bad == 0 && dangling == 0) {
-            new androidx.appcompat.app.AlertDialog.Builder(this)
-                    .setTitle("导入可读表")
-                    .setMessage(msg.toString())
-                    .setPositiveButton("知道了", (d, w) -> {
+            Ui.confirm(host, "导入可读表", msg.toString(), "知道了", null,
+                    () -> {
                         if (after != null) after.run();
-                    })
-                    .setNegativeButton(Ui.cancelText(this), (d, w) -> abortImportQueue())
-                    .show();
+                    }, this::abortImportQueue);
             return;
         }
         msg.append("\n\n导入会整表覆盖当前 ").append(VoiceRuleStore.read(this).rules.size())
                 .append(" 条口令（开关、别名、默认指令保留）；导入前自动备份一份到 files/voice.import-backup.json。");
-        new androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle("导入可读表")
-                .setMessage(msg.toString())
-                .setPositiveButton("应用这版", (d, w) -> doImportCsv(oldJson, rows, after))
-                .setNegativeButton(Ui.cancelText(this), (d, w) -> abortImportQueue())
-                .show();
+        Ui.confirm(host, "导入可读表", msg.toString(), "应用这版", null,
+                () -> doImportCsv(oldJson, rows, after), this::abortImportQueue);
     }
 
     private void doImportCsv(String oldJson, List<VoiceCsv.Row> rows, final Runnable after) {
@@ -1445,13 +1671,10 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
     }
 
     private void warnNoBackup(final Runnable go) {
-        new androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle("没有留下备份")
-                .setMessage("导入前的备份写不进应用目录（可能是存储满了）。\n\n"
-                        + "导入之后「撤销上次导入」会不可用，也没法再回到现在这张表。\n仍要导入吗？")
-                .setPositiveButton("仍然导入", (d, w) -> go.run())
-                .setNegativeButton(Ui.cancelText(this), null)
-                .show();
+        Ui.confirm(host, "没有留下备份",
+                "导入前的备份写不进应用目录（可能是存储满了）。\n\n"
+                        + "导入之后「撤销上次导入」会不可用，也没法再回到现在这张表。\n仍要导入吗？",
+                "仍然导入", null, go, null);
     }
 
     private void startImportVoice() {
@@ -1753,21 +1976,21 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
             Toasts.show(this, "备份文件坏了，没法恢复");
             return;
         }
-        new androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle("回退到：" + label)
-                .setMessage("会把当前 " + VoiceRuleStore.read(this).rules.size()
+        Ui.confirm(host, "回退到：" + label,
+                "会把当前 " + VoiceRuleStore.read(this).rules.size()
                         + " 条整表覆盖成这份备份的 " + n + " 条。\n\n"
-                        + "这份之后手工改过的口令会丢，但当前内容会先被备份一次。")
-                .setPositiveButton("回退", (d, w) -> {
-                    boolean ok = VoiceRuleStore.write(this, json);
-                    Toasts.show(this, ok ? "已回退：" + label : "回退失败：配置未就绪");
-                    if (ok) {
-                        VoiceRuleStore.notifyChanged(this);
-                        render();
-                    }
-                })
-                .setNegativeButton(Ui.cancelText(this), null)
-                .show();
+                        + "这份之后手工改过的口令会丢，但当前内容会先被备份一次。",
+                "回退", null, () -> doRestoreBackup(json, label), null);
+    }
+
+    /** v545：确认后整表回退（原样保留备份写入、提示与刷新，只是从对话框回调里搬出来）。*/
+    private void doRestoreBackup(String json, String label) {
+        boolean ok = VoiceRuleStore.write(this, json);
+        Toasts.show(this, ok ? "已回退：" + label : "回退失败：配置未就绪");
+        if (ok) {
+            VoiceRuleStore.notifyChanged(this);
+            render();
+        }
     }
 
     private void regenerate() {
@@ -1856,7 +2079,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         s.setSpan(new ForegroundColorSpan(C_TEXT), colon, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         TextView tv = new TextView(this);
         tv.setText(s);
-        tv.setTextSize(sp);
+        Ui.textSize(tv, sp);
         tv.setLineSpacing(dp(2), 1.15f);
         tv.setPadding(0, dp(3), 0, dp(3));
         return tv;
@@ -1869,15 +2092,29 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         return "无";
     }
 
+    /**
+     * 状态卡里的「HA 连接」。
+     *
+     * <p>v543：以前只看配置里有没有填地址，地址填错、HA 掉线照样显示「已配置」——
+     * 和设置面板的健康度、体检页的实测三处结论可能互相打脸。现在读调用流水里的
+     * 健康条目（{@link HaHealth}），地址 + 同步结果一起给，没跑过同步就明说「未知」。</p>
+     */
     private String haStatus() {
         try {
             SimConfig cfg = ConfigRepository.current();
             String base = cfg == null ? null : cfg.haBaseUrl;
-            if (!TextUtils.isEmpty(base)) return "已配置 " + base;
-            // 兜底：老用户手动 push 的 ha.json
-            String file = ConfigChannel.rootFile("ha.json");
-            if (!TextUtils.isEmpty(file)) return "已配置（ha.json）";
-            return "未配置（口令能命中但无法下发）";
+            String where;
+            if (!TextUtils.isEmpty(base)) {
+                where = base;
+            } else if (!TextUtils.isEmpty(ConfigChannel.rootFile("ha.json"))) {
+                // 兜底：老用户手动 push 的 ha.json
+                where = "ha.json";
+            } else {
+                return "未配置（口令能命中但无法下发）";
+            }
+            HaHealth.Status st = HaHealth.read(System.currentTimeMillis(),
+                    ConfigChannel.readCallLog(this));
+            return where + " · " + HaHealth.describe(st);
         } catch (Throwable t) {
             return "未知";
         }

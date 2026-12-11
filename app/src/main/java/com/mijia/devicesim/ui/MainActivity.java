@@ -493,6 +493,8 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 startActivity(new Intent(this, IrShellCommandActivity.class)));
         b.rowHealth.setOnClickListener(v ->
                 startActivity(new Intent(this, HealthActivity.class)));
+        b.rowHaOverview.setOnClickListener(v ->
+                startActivity(new Intent(this, HaOverviewActivity.class)));
         b.rowHaSettings.setOnClickListener(v ->
                 HaSettingsSheet.show(this, cfg, this::persist, () -> persistQuiet(), this::refreshStatus));
         b.rowMoreSwitches.setOnClickListener(v -> GlobalSwitches.show(this, this::refreshStatus));
@@ -666,27 +668,28 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             // 先清空墓碑：不管用户这次选什么，都不该每次 onResume 重复弹
             ConfigChannel.writeRemoved(this, "[]");
             if (hits.isEmpty()) return;
-            new AlertDialog.Builder(this)
-                    .setTitle("米家侧已删除 " + hits.size() + " 台模拟设备")
-                    .setMessage(names + "\n\n是否同步删除模块配置？删除后关联自动化会失效。")
-                    .setPositiveButton("同步删除", (d, w) -> {
-                        for (SimDevice dev : hits) {
-                            cfg.devices.remove(dev);
-                            StateBridge.resetDevice(this, dev.did);
-                            VoiceRuleStore.removeForDevice(this, dev.did, dev.name);
-                        }
-                        persist();
-                        loadAndRefresh();
-                        toast("已同步删除 " + hits.size() + " 台");
-                    })
-                    .setNegativeButton("保留设备", null)
-                    .show();
+            Ui.confirm(this, "米家侧已删除 " + hits.size() + " 台模拟设备",
+                    names + "\n\n是否同步删除模块配置？删除后关联自动化会失效。",
+                    "同步删除", "保留设备", () -> syncDeleteRemoved(hits), null);
         } catch (Throwable t) {
             Log.w("删除墓碑处理失败: " + t);
         }
     }
 
     /* ---------- 刷新 ---------- */
+
+    /** v545：确认后同步删除米家侧已删掉的那几台（从对话框回调里抽出来，别把循环塞进 lambda）。*/
+    private void syncDeleteRemoved(java.util.List<SimDevice> hits) {
+        if (cfg == null || hits == null || hits.isEmpty()) return;
+        for (SimDevice dev : hits) {
+            cfg.devices.remove(dev);
+            StateBridge.resetDevice(this, dev.did);
+            VoiceRuleStore.removeForDevice(this, dev.did, dev.name);
+        }
+        persist();
+        loadAndRefresh();
+        toast("已同步删除 " + hits.size() + " 台");
+    }
 
     private void loadAndRefresh() {
         UiBackend.ensure(this);
@@ -1325,7 +1328,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         LinearLayout card = (LinearLayout) ((ViewGroup) view).getChildAt(0);
         TextView usageTitle = new TextView(this);
         usageTitle.setText("使用说明");
-        usageTitle.setTextSize(15);
+        Ui.textSize(usageTitle, 15f);
         usageTitle.getPaint().setFakeBoldText(true);
         usageTitle.setTextColor(ContextCompat.getColor(this, R.color.ink));
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
@@ -1334,7 +1337,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         usageTitle.setLayoutParams(tp);
         TextView usageBody = new TextView(this);
         usageBody.setText(R.string.usage_text);
-        usageBody.setTextSize(13);
+        Ui.textSize(usageBody, 13f);
         usageBody.setLineSpacing(dp(4), 1.05f);
         usageBody.setTextColor(ContextCompat.getColor(this, R.color.ink));
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
@@ -1463,13 +1466,10 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             applyMerge(planMerge(parsed, false), false);
             return;
         }
-        new AlertDialog.Builder(this)
-                .setTitle("这份配置是脱敏版")
-                .setMessage("HA 令牌和设备 token 被打码成 ***REDACTED***，导入后需要到「HA 连接设置」重新填令牌，"
-                        + "否则小爱发 HA 会 401。设备清单、别名、转发规则都正常导入。继续？")
-                .setPositiveButton("继续导入", (d, w) -> applyMerge(planMerge(parsed, true), true))
-                .setNegativeButton(Ui.cancelText(this), null)
-                .show();
+        Ui.confirm(this, "这份配置是脱敏版",
+                "HA 令牌和设备 token 被打码成 ***REDACTED***，导入后需要到「HA 连接设置」重新填令牌，"
+                        + "否则小爱发 HA 会 401。设备清单、别名、转发规则都正常导入。继续？",
+                "继续导入", null, () -> applyMerge(planMerge(parsed, true), true), null);
     }
 
     private void doExport(Uri uri) {
@@ -2511,7 +2511,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
             if (viewType == TYPE_HEADER) {
                 TextView t = new TextView(parent.getContext());
-                t.setTextSize(13f);
+                Ui.textSize(t, 13f);
                 t.setTextColor(Ui.muted(MainActivity.this));
                 t.setPadding(dp(18), dp(12), dp(8), dp(4));
                 return new HeaderHolder(t);

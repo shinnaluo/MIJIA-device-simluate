@@ -77,7 +77,7 @@ public final class HaSettingsSheet {
         // 开关风格跟模块全局一致（浅灰关 / 主色绿开），不用系统 CheckBox 方框
         SwitchCompat on = new SwitchCompat(act);
         on.setText("启用 HA 双向同步");
-        on.setTextSize(14f);
+        Ui.textSize(on, 14f);
         on.setTextColor(ContextCompat.getColor(act, R.color.ink));
         on.setChecked(cfg.haEnabled);
         on.setPadding(0, dp(8), 0, dp(8));
@@ -257,7 +257,7 @@ public final class HaSettingsSheet {
     private EditText field(LinearLayout box, String label, String hint, String value, int inputType) {
         TextView t = new TextView(act);
         t.setText(label);
-        t.setTextSize(13f);
+        Ui.textSize(t, 13f);
         t.setPadding(0, dp(10), 0, dp(2));
         box.addView(t);
         EditText e = new UiInput(act);
@@ -271,7 +271,7 @@ public final class HaSettingsSheet {
     private TextView hint(String text, float size, int pt, int pb) {
         TextView t = new TextView(act);
         t.setText(text);
-        t.setTextSize(size);
+        Ui.textSize(t, size);
         t.setTextColor(Ui.NOTE_COLOR);
         t.setPadding(0, pt, 0, pb);
         return t;

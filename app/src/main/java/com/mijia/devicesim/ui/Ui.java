@@ -108,7 +108,7 @@ public final class Ui {
     public static android.widget.Button pillButton(Context ctx, CharSequence label) {
         android.widget.Button b = new android.widget.Button(ctx);
         b.setText(label);
-        b.setTextSize(13f);
+        textSize(b, 13f);
         b.setBackgroundResource(com.mijia.devicesim.R.drawable.bg_glass_pill);
         b.setTextColor(androidx.core.content.ContextCompat.getColorStateList(
                 ctx, com.mijia.devicesim.R.color.button_text));
@@ -137,6 +137,19 @@ public final class Ui {
     /** 同上，另带「取消/关闭」时的回调（比如中断导入队列）。 */
     public static void confirm(android.app.Activity act, CharSequence title, CharSequence msg,
                               CharSequence okText, Runnable onOk, Runnable onCancel) {
+        confirm(act, title, msg, okText, null, onOk, onCancel);
+    }
+
+    /**
+     * v545：负按钮文案可定的版本。
+     *
+     * <p>「返回修改」「保留设备」「换回原设置」这些比「取消」更贴切的收尾，以前只能绕开
+     * {@link #confirm} 手写一遍 Builder；结果同一类对话框一半走这里、一半各写各的。
+     * {@code cancelLabel} 为 null/空时仍取系统的「取消」。</p>
+     */
+    public static void confirm(android.app.Activity act, CharSequence title, CharSequence msg,
+                              CharSequence okText, CharSequence cancelLabel,
+                              Runnable onOk, Runnable onCancel) {
         androidx.appcompat.app.AlertDialog.Builder b =
                 new androidx.appcompat.app.AlertDialog.Builder(act);
         if (title != null && title.length() > 0) b.setTitle(title);
@@ -144,7 +157,8 @@ public final class Ui {
                 .setPositiveButton(okText, (d, w) -> {
                     if (onOk != null) onOk.run();
                 })
-                .setNegativeButton(cancelText(act), (d, w) -> {
+                .setNegativeButton(cancelLabel == null || cancelLabel.length() == 0
+                        ? cancelText(act) : cancelLabel, (d, w) -> {
                     if (onCancel != null) onCancel.run();
                 })
                 .setCancelable(true);
@@ -155,11 +169,43 @@ public final class Ui {
     public static android.widget.TextView text(Context ctx, String s, int sp, boolean bold, int color) {
         android.widget.TextView tv = new android.widget.TextView(ctx);
         tv.setText(s);
-        tv.setTextSize(sp);
+        textSize(tv, sp);
         tv.setTextColor(color);
         tv.getPaint().setFakeBoldText(bold);
         tv.setGravity(android.view.Gravity.START);
         return tv;
+    }
+
+    /**
+     * v545：字号阶梯的唯一入口（对应 {@code res/values/dimens.xml} 的 text_10…text_24）。
+     *
+     * <p>此前代码里散着 68 处 {@code setTextSize}，其中 11.5、10.5 这种半档值在
+     * 12sp 的说明文字旁边一眼能看出大小不一；而 dimens 里那十档只有 XML 在用。
+     * 现在所有代码侧字号都过这里：先归到最近档位，再按 SP 设上去，档位表只此一份。</p>
+     */
+    public static void textSize(android.widget.TextView tv, float sp) {
+        if (tv == null) return;
+        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, snapSp(sp));
+    }
+
+    /** 字号档位（与 dimens 的 text_10…text_24 一一对应）。*/
+    private static final int[] SP_STEPS = {10, 11, 12, 13, 14, 15, 16, 18, 20, 24};
+
+    /** 归到最近档位；正好卡在两档中间时取大一档（宁可稍大也别糊）。*/
+    public static int snapSp(float sp) {
+        if (sp <= SP_STEPS[0]) return SP_STEPS[0];
+        int last = SP_STEPS.length - 1;
+        if (sp >= SP_STEPS[last]) return SP_STEPS[last];
+        int best = SP_STEPS[0];
+        float bestGap = Math.abs(sp - best);
+        for (int s : SP_STEPS) {
+            float gap = Math.abs(sp - s);
+            if (gap < bestGap || (gap == bestGap && s > best)) {
+                best = s;
+                bestGap = gap;
+            }
+        }
+        return best;
     }
 
 }

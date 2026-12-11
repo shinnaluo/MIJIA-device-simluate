@@ -421,7 +421,7 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
         et.setHint(CatalogUpdater.DEFAULT_URL);
         et.setSingleLine(false);
         et.setMinLines(2);
-        et.setTextSize(13);
+        Ui.textSize(et, 13f);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         int pad = (int) (16 * getResources().getDisplayMetrics().density);
@@ -429,7 +429,7 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
         box.addView(et, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         TextView tip = new TextView(this);
-        tip.setTextSize(12);
+        Ui.textSize(tip, 12f);
         tip.setText("留空 = 用默认源。\n默认：" + CatalogUpdater.DEFAULT_URL
                 + "\n要能直接下到 gzip 压缩的 catalog.bin（raw 链接可用）。");
         tip.setPadding(0, pad / 2, 0, 0);
@@ -999,7 +999,7 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
         for (int i = 0; i < letters.size(); i++) {
             TextView tv = new TextView(this);
             tv.setText(String.valueOf(letters.get(i)));
-            tv.setTextSize(10);
+            Ui.textSize(tv, 10f);
             tv.setGravity(Gravity.CENTER);
             tv.setTextColor(Ui.muted(this));
             tv.setLayoutParams(new LinearLayout.LayoutParams(

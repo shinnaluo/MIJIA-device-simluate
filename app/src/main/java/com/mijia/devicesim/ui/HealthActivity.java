@@ -272,7 +272,7 @@ public class HealthActivity extends AppCompatActivity {
             for (HealthCheck.Drift d : result.drifts) {
                 CheckBox cb = new CheckBox(this);
                 cb.setText(d.title() + "\n  " + d.sub());
-                cb.setTextSize(12f);
+                Ui.textSize(cb, 12f);
                 cb.setTextColor(C_TEXT);
                 cb.setPadding(dp(2), dp(2), dp(2), dp(2));
                 driftChecks.add(cb);
@@ -296,7 +296,7 @@ public class HealthActivity extends AppCompatActivity {
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         TextView tv = new TextView(this);
         tv.setText(s);
-        tv.setTextSize(13f);
+        Ui.textSize(tv, 13f);
         tv.setLineSpacing(dp(2), 1.2f);
         tv.setPadding(0, dp(8), 0, dp(8));
         if (c.action != null) {
@@ -343,16 +343,16 @@ public class HealthActivity extends AppCompatActivity {
         }
         StringBuilder sb = new StringBuilder();
         for (HealthCheck.Drift d : picked) sb.append("· ").append(d.title()).append('\n');
-        new AlertDialog.Builder(this)
-                .setTitle("确认迁移 " + picked.size() + " 台")
-                .setMessage(sb + "\n迁移只改转发目标 did，不动设备名/别名/规则。")
-                .setPositiveButton("确认迁移", (d, w) -> {
-                    int n = HealthCheck.applyDrifts(this, cfg, picked);
-                    toast("已迁移 " + n + " 台，重新体检中");
-                    startCheck();
-                })
-                .setNegativeButton(Ui.cancelText(this), null)
-                .show();
+        Ui.confirm(this, "确认迁移 " + picked.size() + " 台",
+                sb + "\n迁移只改转发目标 did，不动设备名/别名/规则。",
+                "确认迁移", null, () -> applyDriftsConfirmed(picked), null);
+    }
+
+    /** v545：确认后执行 did 迁移并重体检（从对话框回调里搬出来）。*/
+    private void applyDriftsConfirmed(List<HealthCheck.Drift> picked) {
+        int n = HealthCheck.applyDrifts(this, cfg, picked);
+        toast("已迁移 " + n + " 台，重新体检中");
+        startCheck();
     }
 
     /* ---------- v422：导出链路（打点 + 后台化 + 直存/自定义目录） ---------- */

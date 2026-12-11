@@ -190,7 +190,7 @@ public class DebugActivity extends AppCompatActivity {
     /** 一行状态；点开后能直接改值，改完写 Provider，米家进程收到通知重载 → 面板立刻跟着变。*/
     private View stateRow(SimDevice d, MiotSpec.Prop p, String key, Object value) {
         TextView tv = new TextView(this);
-        tv.setTextSize(13f);
+        Ui.textSize(tv, 13f);
         tv.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
         String label = p == null ? key : (p.name() + "  " + key);
         tv.setText(label + "  =  " + PropRows.display(p, value));
@@ -293,7 +293,7 @@ public class DebugActivity extends AppCompatActivity {
 
     private TextView textRow(String text, Integer color) {
         TextView tv = new TextView(this);
-        tv.setTextSize(14f);
+        Ui.textSize(tv, 14f);
         tv.setPadding(Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 2));
         tv.setText(text);
         if (color != null) tv.setTextColor(color);
