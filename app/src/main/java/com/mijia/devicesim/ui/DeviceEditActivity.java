@@ -729,14 +729,34 @@ public class DeviceEditActivity extends AppCompatActivity {
         if (haOn) prefetchHaEntities();
         String haRaw = HaBridge.haMapOf(dev);
         int haCount = 0;
+        int readOnly = 0;
+        int badCount = 0;
         if (!haRaw.trim().isEmpty()) {
-            try { haCount = new JSONArray(haRaw).length(); } catch (Throwable ignored) { }
+            try {
+                JSONArray arr = new JSONArray(haRaw);
+                haCount = arr.length();
+                // v538：摘要以前只报条数，结构有问题也照样「已配置 N 条」，看着像都能用
+                for (int i = 0; i < haCount; i++) {
+                    JSONObject o = arr.optJSONObject(i);
+                    if (o == null) continue;
+                    if ("false".equalsIgnoreCase(o.optString("read", "true").trim())) readOnly++;
+                }
+                badCount = HaRuleProbe.issues(arr).size();
+            } catch (Throwable ignored) { }
         }
         if (haMapSummary != null) {
             if (haCount == 0) {
                 haMapSummary.setText("还没有映射：点下面按钮填 haMap（Home Assistant 实体和属性的对应表）。");
+                haMapSummary.setTextColor(Ui.muted(this));
             } else {
-                haMapSummary.setText("已配置 " + haCount + " 条映射；打开开关并保存后生效。");
+                StringBuilder sb = new StringBuilder("已配置 ").append(haCount).append(" 条映射");
+                if (readOnly > 0) sb.append("（").append(readOnly).append(" 条只读）");
+                if (badCount > 0) {
+                    sb.append("，其中 ").append(badCount).append(" 处结构有问题、运行时不生效");
+                }
+                sb.append("；打开开关并保存后生效。");
+                haMapSummary.setText(sb);
+                haMapSummary.setTextColor(badCount > 0 ? Ui.warn(this) : Ui.muted(this));
             }
         }
         syncCopyButton(curCfg, haCount);
@@ -885,7 +905,7 @@ public class DeviceEditActivity extends AppCompatActivity {
         // 要能看见「已经被谁用过」，否则两台假设备一起动会被当成设备联动
         TextView ownerHint = new TextView(this);
         ownerHint.setTextSize(12f);
-        ownerHint.setTextColor(Ui.WARN_COLOR);
+        ownerHint.setTextColor(Ui.warn(this));
         ownerHint.setPadding(dp(4), dp(6), dp(4), dp(2));
         wrap.addView(ownerHint);
         refreshOwnerHint(ownerHint, HaBridge.haMapOf(dev));
@@ -1096,7 +1116,7 @@ public class DeviceEditActivity extends AppCompatActivity {
             for (String l : lines) sb.append(l).append('\n');
         }
         new AlertDialog.Builder(this)
-                .setTitle("校验结果")
+                .setTitle("校验结果（全部 " + total + " 条）")
                 .setMessage(sb.toString().trim())
                 .setPositiveButton("知道了", null)
                 .show();
@@ -2059,7 +2079,7 @@ public class DeviceEditActivity extends AppCompatActivity {
                     toast(res);
                 } else {
                     new AlertDialog.Builder(this)
-                            .setTitle("校验结果")
+                            .setTitle("校验结果（这一条）")
                             .setMessage(res)
                             .setPositiveButton("知道了", null)
                             .show();

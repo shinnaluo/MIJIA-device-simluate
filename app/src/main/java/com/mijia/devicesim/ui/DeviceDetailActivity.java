@@ -241,7 +241,6 @@ public class DeviceDetailActivity extends AppCompatActivity {
         // 流水按时间倒序取前 5 条；同时统计 24 小时内的调用次数
         java.util.List<JSONObject> hits = new java.util.ArrayList<>();
         long dayAgo = System.currentTimeMillis() - 24L * 60 * 60 * 1000;
-        int recent24h = 0;
         com.mijia.devicesim.core.CallStats.Tally tally = null;
         try {
             String rawLog = UiBackend.readCallLog(this);
@@ -251,7 +250,6 @@ public class DeviceDetailActivity extends AppCompatActivity {
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.optJSONObject(i);
                 if (o == null || !model.equals(o.optString("model", ""))) continue;
-                if (o.optLong("ts", 0) >= dayAgo) recent24h++;
                 if (hits.size() < 5) hits.add(o);
             }
         } catch (Throwable ignored) {
@@ -268,7 +266,7 @@ public class DeviceDetailActivity extends AppCompatActivity {
                     same.isEmpty() ? "没有调用记录" : "24 小时 0 次；调用一次后这里会出现时间与结果"});
         } else {
             rows.add(new String[]{"最近调用", "log",
-                    com.mijia.devicesim.core.CallStats.describe(recent24h, tally) + "；下面是最近 5 条"});
+                    com.mijia.devicesim.core.CallStats.describe(tally) + "；下面是最近 5 条"});
             for (JSONObject o : hits) {
                 String key = o.optString("key", "");
                 String in = o.optString("in", "");
@@ -277,7 +275,8 @@ public class DeviceDetailActivity extends AppCompatActivity {
                 if (!out.isEmpty()) detail += " → " + out;
                 long ms = o.optLong("ms", 0);
                 if (ms > 0) detail += "  " + ms + "ms";
-                rows.add(new String[]{timeStamp(o.optLong("ts", 0)), o.optString("op", ""), detail});
+                rows.add(new String[]{timeStamp(o.optLong("ts", 0)),
+                        com.mijia.devicesim.core.CallStats.opLabel(o.optString("op", "")), detail});
             }
         }
 
