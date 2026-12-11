@@ -154,9 +154,9 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
      */
     View create(Bundle savedInstanceState) {
         // 与模块其余页面共用同一套色板（见 colors.xml）
-        C_TEXT = ContextCompat.getColor(this, R.color.ink);
+        C_TEXT = Ui.ink(this);
         C_SUB = Ui.muted(this);
-        C_ACCENT = ContextCompat.getColor(this, R.color.accent_deep);
+        C_ACCENT = Ui.accentDeep(this);
         C_WARN = ContextCompat.getColor(this, R.color.call_set);
 
         ScrollView sv = new ScrollView(this);
@@ -1544,17 +1544,8 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
             return;
         }
         mPendingVoiceJson = json;
-        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-        i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType("application/json");
-        i.putExtra(Intent.EXTRA_TITLE, "mijia-voice-rules-"
-                + new SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(new Date()) + ".json");
-        try {
-            startActivityForResult(i, REQ_EXPORT_VOICE);
-        } catch (Throwable t) {
-            mPendingVoiceJson = null;
-            Toasts.show(this, "打不开保存窗口：" + t.getMessage());
-        }
+        // v535：与可读表导出共用「另存为」窗口逻辑，两处原来逐行重复
+        if (!startSafExport(REQ_EXPORT_VOICE, "application/json", ".json")) mPendingVoiceJson = null;
     }
 
     /**
@@ -1576,16 +1567,22 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
             return;
         }
         mPendingVoiceCsv = csv;
+        if (!startSafExport(REQ_EXPORT_CSV, "text/csv", ".csv")) mPendingVoiceCsv = null;
+    }
+
+    /** v535：两个导出共用的「另存为」窗口；返回 false 表示窗口没打开（调用方清掉待写内容）。*/
+    private boolean startSafExport(int reqCode, String mime, String ext) {
         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType("text/csv");
+        i.setType(mime);
         i.putExtra(Intent.EXTRA_TITLE, "mijia-voice-rules-"
-                + new SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(new Date()) + ".csv");
+                + new SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(new Date()) + ext);
         try {
-            startActivityForResult(i, REQ_EXPORT_CSV);
+            startActivityForResult(i, reqCode);
+            return true;
         } catch (Throwable t) {
-            mPendingVoiceCsv = null;
             Toasts.show(this, "打不开保存窗口：" + t.getMessage());
+            return false;
         }
     }
 

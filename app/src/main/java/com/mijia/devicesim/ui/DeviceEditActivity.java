@@ -48,6 +48,7 @@ import com.mijia.devicesim.bridge.HaRuleProbe;
 import com.mijia.devicesim.core.ConfigChannel;
 import com.mijia.devicesim.core.Consts;
 import com.mijia.devicesim.core.DeviceCatalog;
+import com.mijia.devicesim.core.HaEntityOwners;
 import com.mijia.devicesim.core.HaMapCopy;
 import com.mijia.devicesim.core.MiotSpec;
 import com.mijia.devicesim.core.SimConfig;
@@ -434,6 +435,8 @@ public class DeviceEditActivity extends AppCompatActivity {
         final List<HaEntity> items = new ArrayList<HaEntity>();
         /** 多选批量映射时勾中的实体 id。*/
         final java.util.Set<String> selected = new java.util.HashSet<String>();
+        /** v535：实体 id → 已映射它的其它设备名，行尾提示「已被谁映射」。*/
+        Map<String, List<String>> owners = java.util.Collections.emptyMap();
 
         @Override public int getCount() { return items.size(); }
         @Override public Object getItem(int i) { return i >= 0 && i < items.size() ? items.get(i) : null; }
@@ -468,8 +471,11 @@ public class DeviceEditActivity extends AppCompatActivity {
             title.setText(picked ? "✓ " + e.displayName() : e.displayName());
             title.setTextColor(getColor(picked ? R.color.accent_deep : R.color.ink));
             String cap = e.capabilitySummary();
+            java.util.List<String> owned = owners.get(e.id);
+            String ownerMark = owned == null || owned.isEmpty() ? ""
+                    : "\u3000· 已被" + HaEntityOwners.ownersText(owned);
             ((TextView) row.findViewById(android.R.id.text2)).setText(
-                    "[" + e.groupKey() + "] " + e.id + (cap.isEmpty() ? "" : "\u3000" + cap));
+                    "[" + e.groupKey() + "] " + e.id + (cap.isEmpty() ? "" : "\u3000" + cap) + ownerMark);
             return row;
         }
     }
@@ -675,8 +681,9 @@ public class DeviceEditActivity extends AppCompatActivity {
         haCopyButton = pillButton("应用到同型号的其它设备");
         haCopyButton.setOnClickListener(v -> showCopyToSameModel());
         haCopyButton.setVisibility(View.GONE);
+        // 高度归主操作档（44）：和「HA 映射设置」齐平，别再插 40 这种孤档
         haBody.addView(haCopyButton, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
 
         haCopyNote = new TextView(this);
         haCopyNote.setTextSize(12f);
@@ -774,9 +781,15 @@ public class DeviceEditActivity extends AppCompatActivity {
         ScrollView sv = new ScrollView(this);
         sv.addView(wrap);
 
+        Map<String, List<String>> owners = HaEntityOwners.index(
+                cfgNow == null ? null : cfgNow.devices, dev.did);
+        String sharedHint = HaEntityOwners.hint(owners, HaEntityOwners.shared(raw, owners));
+        String msg = HaMapCopy.confirmMessage(n, others.size())
+                + (sharedHint.isEmpty() ? "" : "\n\n" + sharedHint);
+
         new AlertDialog.Builder(this)
                 .setTitle("覆盖同型号设备")
-                .setMessage(HaMapCopy.confirmMessage(n, others.size()))
+                .setMessage(msg)
                 .setView(sv)
                 .setPositiveButton("覆盖", (d, w) -> {
                     List<SimDevice> picked = new ArrayList<>();
@@ -838,6 +851,17 @@ public class DeviceEditActivity extends AppCompatActivity {
         toast("已撤销 " + n + " 台");
     }
 
+    /** v535：算「当前 haMap 里哪些实体已被别的设备映射」，写进提醒行；没有就隐藏。*/
+    private void refreshOwnerHint(TextView out, String haMapRaw) {
+        if (out == null) return;
+        SimConfig cfgNow = UiBackend.config();
+        Map<String, List<String>> idx = HaEntityOwners.index(
+                cfgNow == null ? null : cfgNow.devices, dev.did);
+        String text = HaEntityOwners.hint(idx, HaEntityOwners.shared(haMapRaw, idx));
+        out.setText(text);
+        out.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
     /**
      * v382：HA 映射配置弹窗 —— 按用户要求只保留第一个配置项 haMap，
      * 其余单映射字段（haEntityId/haProp/haOn/haOff/…）不再展示。
@@ -855,6 +879,15 @@ public class DeviceEditActivity extends AppCompatActivity {
         // 容器先抢焦点：EditText 就不会在弹窗一打开时自动获焦、把键盘弹起来
         wrap.setFocusable(true);
         wrap.setFocusableInTouchMode(true);
+
+        // v535：一个实体允许多台设备映射（房间温湿度这类天然共享），但第 2 台打开这里时
+        // 要能看见「已经被谁用过」，否则两台假设备一起动会被当成设备联动
+        TextView ownerHint = new TextView(this);
+        ownerHint.setTextSize(12f);
+        ownerHint.setTextColor(Ui.WARN_COLOR);
+        ownerHint.setPadding(dp(4), dp(6), dp(4), dp(2));
+        wrap.addView(ownerHint);
+        refreshOwnerHint(ownerHint, HaBridge.haMapOf(dev));
 
         wrap.addView(helpCard("haMap 是 JSON 数组，每项一条映射。常用字段："
                 + "prop（米家属性 siid:piid）、entity（HA 实体 id）、attr（读哪个属性，默认 state）、"
@@ -1197,6 +1230,8 @@ public class DeviceEditActivity extends AppCompatActivity {
         final Map<String, Integer> recentIdx = recentIndex();
         final EntityIndex idx = indexEntities(all, recentIdx);
         final PickerKit kit = buildPicker(spec, idx);
+        SimConfig cfgNow = UiBackend.config();
+        kit.ad.owners = HaEntityOwners.index(cfgNow == null ? null : cfgNow.devices, dev.did);
         kit.recentIdx = recentIdx;
         wirePicker(kit, field, spec, all);
         kit.dlg.show();

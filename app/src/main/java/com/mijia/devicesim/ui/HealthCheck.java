@@ -456,8 +456,21 @@ public final class HealthCheck {
         if (total == 0) {
             return new Check(OK, "HA 映射", "没有配置 HA 映射，无需核对。", null);
         }
+        // v535：实体允许被多台设备共用（房间温湿度这类天然共享），这里只做附注，不报警
+        String sharedNote = "";
+        try {
+            Map<String, List<String>> owners =
+                    com.mijia.devicesim.core.HaEntityOwners.index(cfg.devices, null);
+            int shared = 0;
+            for (Map.Entry<String, List<String>> e : owners.entrySet()) {
+                if (e.getValue() != null && e.getValue().size() >= 2) shared++;
+            }
+            if (shared > 0) sharedNote = "；其中 " + shared + " 个实体被多台设备共用（允许，动一台会带动另一台）";
+        } catch (Throwable ignored) {
+        }
         if (missing == 0) {
-            return new Check(OK, "HA 映射", total + " 条映射指向的实体都在 HA 里。", null);
+            return new Check(OK, "HA 映射",
+                    total + " 条映射指向的实体都在 HA 里" + sharedNote + "。", null);
         }
         return new Check(WARN, "HA 映射有 " + missing + " 个实体在 HA 里找不到",
                 bad + "实体可能被改名/删除，或粘贴时写错。点这一行打开对应设备的映射设置重选。",

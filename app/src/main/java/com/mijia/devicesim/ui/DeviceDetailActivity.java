@@ -242,8 +242,12 @@ public class DeviceDetailActivity extends AppCompatActivity {
         java.util.List<JSONObject> hits = new java.util.ArrayList<>();
         long dayAgo = System.currentTimeMillis() - 24L * 60 * 60 * 1000;
         int recent24h = 0;
+        com.mijia.devicesim.core.CallStats.Tally tally = null;
         try {
-            JSONArray arr = new JSONArray(UiBackend.readCallLog(this));
+            String rawLog = UiBackend.readCallLog(this);
+            // v535：顺带统计 HA 下发成败 —— 以前只报次数，失败要自己翻最近 5 条才看得出
+            tally = com.mijia.devicesim.core.CallStats.ofModel(rawLog, model, dayAgo);
+            JSONArray arr = new JSONArray(rawLog);
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.optJSONObject(i);
                 if (o == null || !model.equals(o.optString("model", ""))) continue;
@@ -263,7 +267,8 @@ public class DeviceDetailActivity extends AppCompatActivity {
             rows.add(new String[]{"最近调用", "log",
                     same.isEmpty() ? "没有调用记录" : "24 小时 0 次；调用一次后这里会出现时间与结果"});
         } else {
-            rows.add(new String[]{"最近调用", "log", "24 小时 " + recent24h + " 次；下面是最近 5 条"});
+            rows.add(new String[]{"最近调用", "log",
+                    com.mijia.devicesim.core.CallStats.describe(recent24h, tally) + "；下面是最近 5 条"});
             for (JSONObject o : hits) {
                 String key = o.optString("key", "");
                 String in = o.optString("in", "");

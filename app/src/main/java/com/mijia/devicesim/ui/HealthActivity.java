@@ -114,12 +114,12 @@ public class HealthActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        C_TEXT = ContextCompat.getColor(this, R.color.ink);
+        C_TEXT = Ui.ink(this);
         C_SUB = Ui.muted(this);
-        C_ACCENT = ContextCompat.getColor(this, R.color.accent_deep);
+        C_ACCENT = Ui.accentDeep(this);
         C_WARN = ContextCompat.getColor(this, R.color.call_set);
-        C_FAIL = ContextCompat.getColor(this, R.color.call_set);
-        C_OK = ContextCompat.getColor(this, R.color.accent_deep);
+        C_FAIL = Ui.ERR_COLOR;
+        C_OK = Ui.accentDeep(this);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false);

@@ -42,6 +42,17 @@ public final class Ui {
         return androidx.core.content.ContextCompat.getColor(ctx, com.mijia.devicesim.R.color.ink_muted);
     }
 
+    /* v535：主色收口 —— 体检页、语音页各抄了一套 C_ACCENT 常量，取的是同一个资源。
+       其余语义色（ok/warn/err）本来就是 Ui 里的常量，页面直接用，不用再取一次。 */
+    public static int accent(Context ctx) {
+        return androidx.core.content.ContextCompat.getColor(ctx, com.mijia.devicesim.R.color.accent);
+    }
+
+    /** 深主色（accent_deep）：标题、强调文字用的那一档。 */
+    public static int accentDeep(Context ctx) {
+        return androidx.core.content.ContextCompat.getColor(ctx, com.mijia.devicesim.R.color.accent_deep);
+    }
+
     /**
      * 弹窗「取消」按钮的文案（v533）：以前 21 处在各自类里写死字面量「取消」，
      * 只有这里走 {@code android.R.string.cancel}；系统语言是英文时，同一个流程里
