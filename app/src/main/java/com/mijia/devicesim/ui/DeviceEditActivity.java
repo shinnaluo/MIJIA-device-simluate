@@ -412,7 +412,7 @@ public class DeviceEditActivity extends AppCompatActivity {
     /** 勾选框的勾换成主色绿，文字回到模块的 12sp 墨色，不再跟系统走湖蓝。*/
     private void tintCheck(android.widget.CheckBox cb) {
         int[][] states = new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}};
-        int[] colors = new int[]{getColor(R.color.accent), Ui.muted(this)};
+        int[] colors = new int[]{Ui.accent(this), Ui.muted(this)};
         cb.setButtonTintList(new android.content.res.ColorStateList(states, colors));
         cb.setTextSize(12f);
         cb.setTextColor(Ui.ink(this));
@@ -469,7 +469,8 @@ public class DeviceEditActivity extends AppCompatActivity {
             boolean picked = selected.contains(e.id);
             TextView title = row.findViewById(android.R.id.text1);
             title.setText(picked ? "✓ " + e.displayName() : e.displayName());
-            title.setTextColor(getColor(picked ? R.color.accent_deep : R.color.ink));
+            title.setTextColor(picked ? Ui.accentDeep(DeviceEditActivity.this)
+                    : Ui.ink(DeviceEditActivity.this));
             String cap = e.capabilitySummary();
             java.util.List<String> owned = owners.get(e.id);
             String ownerMark = owned == null || owned.isEmpty() ? ""
@@ -892,7 +893,11 @@ public class DeviceEditActivity extends AppCompatActivity {
         wrap.addView(helpCard("haMap 是 JSON 数组，每项一条映射。常用字段："
                 + "prop（米家属性 siid:piid）、entity（HA 实体 id）、attr（读哪个属性，默认 state）、"
                 + "on / off（开关服务）、numService / numAttr（数值下发）、"
-                + "actionService / actionPayload（动作）。"), new LinearLayout.LayoutParams(
+                + "actionService / actionPayload（动作）。"
+                // v537：补上两个「自动映射生成、手工编辑最看不懂」的字段
+                + "\n高级字段：caseMap（枚举档位映射，米家一个值对多个 HA 实体，"
+                + "写成 [{值, entity, on/off}]；自动识别生成的规则里就是它）、"
+                + "read（默认 true；写 \"false\" 表示这条只读、只回读状态不下发）。"), new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // v433：实体优先的反向映射 —— 先选 HA 实体，再按 MIoT-Spec-V2 把它的
@@ -1877,7 +1882,7 @@ public class DeviceEditActivity extends AppCompatActivity {
 
             // v533：校验这条规则指向的实体与服务名（只读两查，不发写命令，点了不会把灯打开）
             if (!p.entity.trim().isEmpty()) {
-                Button probe = pillButton("校验这条（查实体与服务名）");
+                Button probe = pillButton("校验这条规则（查实体与服务名）");
                 LinearLayout.LayoutParams prLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, dp(38));
                 prLp.leftMargin = dp(30);
@@ -2934,13 +2939,13 @@ public class DeviceEditActivity extends AppCompatActivity {
         List<AliasUtil.Conflict> conflicts = checkAliasConflicts(vals);
         if (conflicts.isEmpty()) {
             aliasConflictText.setText("✓ 无冲突：" + vals.size() + " 个别名都可用。");
-            aliasConflictText.setTextColor(getColor(R.color.accent_deep));
+            aliasConflictText.setTextColor(Ui.accentDeep(this));
         } else {
             StringBuilder sb = new StringBuilder("⚠ 检测到 " + conflicts.size() + " 处冲突：\n");
             for (AliasUtil.Conflict c : conflicts) sb.append("· ").append(c.detail).append('\n');
             sb.append("保存时会再次提醒；建议换个别名避免喊错设备。");
             aliasConflictText.setText(sb.toString().trim());
-            aliasConflictText.setTextColor(getColor(R.color.call_set));
+            aliasConflictText.setTextColor(Ui.warn(this));   // v537 警示用琥珀
         }
     }
 
@@ -3055,10 +3060,10 @@ public class DeviceEditActivity extends AppCompatActivity {
         if (targetMissing > 0) {
             defaultHintText.setText("已填 " + lines + " 条；其中 " + targetMissing
                     + " 条旧目标不在表里，保存时会以输入框为准。");
-            defaultHintText.setTextColor(getColor(R.color.call_set));
+            defaultHintText.setTextColor(Ui.warn(this));   // v537 警示用琥珀
         } else {
             defaultHintText.setText("✓ " + lines + " 条默认指令。");
-            defaultHintText.setTextColor(getColor(R.color.accent_deep));
+            defaultHintText.setTextColor(Ui.accentDeep(this));
         }
     }
 

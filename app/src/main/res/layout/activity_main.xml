@@ -442,6 +442,21 @@
                 android:orientation="vertical"
                 android:padding="@dimen/space_4">
 
+                <!-- v537：分组小标题（十行平铺找一项要逐行读，按用途分四段） -->
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="@dimen/space_14"
+                    android:paddingTop="@dimen/space_10"
+                    android:paddingEnd="@dimen/space_14"
+                    android:paddingBottom="@dimen/space_4"
+                    android:text="@string/group_scripts"
+                    android:textColor="@color/ink_muted"
+                    android:textSize="@dimen/text_12"
+                    android:textStyle="bold" />
+
+
                 <LinearLayout
                     android:id="@+id/row_shell_command"
                     android:layout_width="match_parent"
@@ -514,6 +529,21 @@
                     android:layout_marginEnd="@dimen/space_14"
                     android:background="@color/glass_divider" />
 
+                <!-- v537：分组小标题（十行平铺找一项要逐行读，按用途分四段） -->
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="@dimen/space_14"
+                    android:paddingTop="@dimen/space_10"
+                    android:paddingEnd="@dimen/space_14"
+                    android:paddingBottom="@dimen/space_4"
+                    android:text="@string/group_debug"
+                    android:textColor="@color/ink_muted"
+                    android:textSize="@dimen/text_12"
+                    android:textStyle="bold" />
+
+
                 <LinearLayout
                     android:id="@+id/row_health"
                     android:layout_width="match_parent"
@@ -549,6 +579,21 @@
                     android:layout_marginStart="@dimen/space_14"
                     android:layout_marginEnd="@dimen/space_14"
                     android:background="@color/glass_divider" />
+
+                <!-- v537：分组小标题（十行平铺找一项要逐行读，按用途分四段） -->
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="@dimen/space_14"
+                    android:paddingTop="@dimen/space_10"
+                    android:paddingEnd="@dimen/space_14"
+                    android:paddingBottom="@dimen/space_4"
+                    android:text="@string/group_data"
+                    android:textColor="@color/ink_muted"
+                    android:textSize="@dimen/text_12"
+                    android:textStyle="bold" />
+
 
                 <LinearLayout
                     android:id="@+id/row_ha_settings"
@@ -693,6 +738,21 @@
                     android:layout_marginStart="@dimen/space_14"
                     android:layout_marginEnd="@dimen/space_14"
                     android:background="@color/glass_divider" />
+
+                <!-- v537：分组小标题（十行平铺找一项要逐行读，按用途分四段） -->
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="@dimen/space_14"
+                    android:paddingTop="@dimen/space_10"
+                    android:paddingEnd="@dimen/space_14"
+                    android:paddingBottom="@dimen/space_4"
+                    android:text="@string/group_process"
+                    android:textColor="@color/ink_muted"
+                    android:textSize="@dimen/text_12"
+                    android:textStyle="bold" />
+
 
                 <LinearLayout
                     android:id="@+id/row_restart_scope"

@@ -265,4 +265,9 @@
     <string name="status_arrow_closed">▸</string>
     <string name="status_arrow_open">▾</string>
 
+    <!-- v537：更多页分组小标题 -->
+    <string name="group_scripts">脚本与红外抓码</string>
+    <string name="group_debug">调试与诊断</string>
+    <string name="group_data">连接与数据</string>
+    <string name="group_process">进程与开关</string>
 </resources>

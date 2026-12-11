@@ -157,4 +157,57 @@ public class HaRuleProbeTest {
                 .put(new JSONObject().put("entity", "switch.b").put("prop", "2:2").put("numService", "light.turn_on"));
         assertTrue(HaRuleProbe.issues(arr).isEmpty());
     }
+
+    /* ---------- v537：attr 核对（属性名写错 = 面板动、HA 不动） ---------- */
+
+    @Test
+    public void of_规则带attr时记下来() throws Exception {
+        HaRuleProbe.Plan p = HaRuleProbe.of(new JSONObject()
+                .put("entity", "light.a").put("prop", "2:1").put("attr", "brightness"));
+        assertEquals("brightness", p.attr);
+        assertTrue(p.checksAttr());
+        assertEquals("light.turn_on", p.service);
+    }
+
+    @Test
+    public void of_attr为state或空时不额外核对() throws Exception {
+        HaRuleProbe.Plan p1 = HaRuleProbe.of(new JSONObject()
+                .put("entity", "sensor.a").put("prop", "3:1"));
+        assertFalse(p1.checksAttr());
+        HaRuleProbe.Plan p2 = HaRuleProbe.of(new JSONObject()
+                .put("entity", "sensor.a").put("prop", "3:1").put("attr", "state"));
+        assertFalse(p2.checksAttr());
+        assertEquals("state", p2.attr);
+    }
+
+    @Test
+    public void attributesOf_从清单里取属性键() throws Exception {
+        String states = new JSONArray().put(new JSONObject()
+                .put("entity_id", "light.a").put("state", "on")
+                .put("attributes", new JSONObject().put("brightness", 120).put("color_temp", 300))
+        ).toString();
+        java.util.Set<String> keys = HaRuleProbe.attributesOf(states, "light.a");
+        assertTrue(keys.contains("brightness"));
+        assertTrue(keys.contains("color_temp"));
+        assertEquals(2, keys.size());
+    }
+
+    @Test
+    public void attributesOf_实体不在时返回空集() throws Exception {
+        String states = new JSONArray().put(new JSONObject()
+                .put("entity_id", "light.a").put("state", "on")
+                .put("attributes", new JSONObject().put("brightness", 1))).toString();
+        assertTrue(HaRuleProbe.attributesOf(states, "light.b").isEmpty());
+    }
+
+    @Test
+    public void attrKeysText_超过六个只列前六并标总数() throws Exception {
+        java.util.Set<String> keys = new java.util.LinkedHashSet<>();
+        for (String k : new String[]{"a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8"}) keys.add(k);
+        String text = HaRuleProbe.attrKeysText(keys);
+        assertTrue(text.contains("a6"));
+        assertFalse(text.contains("a8"));
+        assertTrue(text.contains("共 8 个"));
+        assertEquals("", HaRuleProbe.attrKeysText(new java.util.LinkedHashSet<>()));
+    }
 }

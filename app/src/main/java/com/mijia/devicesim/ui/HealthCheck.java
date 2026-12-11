@@ -11,6 +11,7 @@ import android.os.Build;
 import com.mijia.devicesim.BuildConfig;
 import com.mijia.devicesim.bridge.ForwardBridge;
 import com.mijia.devicesim.bridge.HaBridge;
+import com.mijia.devicesim.bridge.HaRuleProbe;
 import com.mijia.devicesim.core.CallLog;
 import com.mijia.devicesim.core.ConfigChannel;
 import com.mijia.devicesim.core.ConfigRepository;
@@ -162,6 +163,10 @@ public final class HealthCheck {
         if (haResult != null && haResult.ok && haEntityIds != null && !haEntityIds.isEmpty()) {
             r.checks.add(haMapCheck(cfg, haEntityIds));
         }
+
+        // ④.6 映射结构自查（v537）：不需要联网，本地就能看「缺 entity/prop、prop 重复」
+        Check structure = haMapStructureCheck(cfg);
+        if (structure != null) r.checks.add(structure);
 
         // ⑤ 转发目标 did 是否还在真设备清单里；顺带算出可一键迁移的漂移
         r.drifts.addAll(findDrifts(ctx, cfg));
@@ -477,6 +482,49 @@ public final class HealthCheck {
                 firstDid == null ? null : "device:" + firstDid);
     }
 
+
+    /**
+     * v537：haMap 的结构自查 —— 不需要 HA 在线，也不发任何请求。
+     *
+     * <p>v536 只在「设备编辑页点保存」时提示结构问题；那意味着得先打开那台设备才发现。
+     * 这里扫全部启用设备，把「第几条缺 prop / 缺 entity / prop 重复」一次列出来。
+     * 只报 WARN：结构有问题不代表一定不能用（只读规则可以只填 entity），但每一条
+     * 运行期都会被静默跳过，症状是「米家面板照常动、HA 一动不动」。
+     */
+    static Check haMapStructureCheck(SimConfig cfg) {
+        if (cfg == null) return null;
+        int badCount = 0;
+        String firstDid = null;
+        StringBuilder bad = new StringBuilder();
+        for (SimDevice d : cfg.enabledDevices()) {
+            String raw = HaBridge.haMapOf(d).trim();
+            if (raw.isEmpty()) continue;
+            String name = d.name == null || d.name.isEmpty() ? d.did : d.name;
+            JSONArray arr;
+            try {
+                arr = new JSONArray(raw);
+            } catch (Throwable t) {
+                badCount++;
+                if (firstDid == null) firstDid = d.did;
+                if (bad.length() < 200) bad.append(name).append(" → JSON 不是数组；");
+                continue;
+            }
+            List<String> issues = HaRuleProbe.issues(arr);
+            if (issues.isEmpty()) continue;
+            badCount += issues.size();
+            if (firstDid == null) firstDid = d.did;
+            if (bad.length() < 200) bad.append(name).append(" → ").append(issues.get(0))
+                    .append(issues.size() > 1 ? "（共 " + issues.size() + " 处）；" : "；");
+        }
+        if (badCount == 0) {
+            return new Check(OK, "HA 映射结构",
+                    "所有 haMap 都结构完整（entity、prop 齐，没有重复 prop）。", null);
+        }
+        return new Check(WARN, "HA 映射结构有 " + badCount + " 处问题",
+                bad + "这些条目运行期会被跳过：米家面板照常响应、HA 一动不动。"
+                        + "点这一行打开对应设备的映射设置改。",
+                firstDid == null ? null : "device:" + firstDid);
+    }
 
     public static List<Drift> findDrifts(Context ctx, SimConfig cfg) {
         List<Drift> out = new ArrayList<Drift>();

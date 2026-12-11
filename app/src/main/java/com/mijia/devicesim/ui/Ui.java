@@ -42,6 +42,17 @@ public final class Ui {
         return androidx.core.content.ContextCompat.getColor(ctx, com.mijia.devicesim.R.color.ink_muted);
     }
 
+    /**
+     * 警告色（v537）：琥珀 #B26A00。
+     *
+     * <p>以前体检页、语音页的 C_WARN 都取 {@code R.color.call_set}（#C62828，红），
+     * 和失败色 {@link #ERR_COLOR} 完全同值 —— 黄色警告项显示成红色，黄红分不开。
+     * v535 只把失败那一半改了名字，警告这半边一直是红的；这里补上真正的警告色。
+     */
+    public static int warn(Context ctx) {
+        return WARN_COLOR;
+    }
+
     /* v535：主色收口 —— 体检页、语音页各抄了一套 C_ACCENT 常量，取的是同一个资源。
        其余语义色（ok/warn/err）本来就是 Ui 里的常量，页面直接用，不用再取一次。 */
     public static int accent(Context ctx) {

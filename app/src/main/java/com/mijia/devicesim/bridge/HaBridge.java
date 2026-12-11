@@ -1404,6 +1404,15 @@ public final class HaBridge {
                 out.add("第 " + no + " 条：✗ " + p.entity + " 在 HA 里找不到");
                 continue;
             }
+            if (p.checksAttr()) {
+                java.util.Set<String> keys = HaRuleProbe.attributesOf(statesJson, p.entity);
+                if (!keys.contains(p.attr)) {
+                    String have = HaRuleProbe.attrKeysText(keys);
+                    out.add("第 " + no + " 条：✗ " + p.entity + " 没有属性 " + p.attr
+                            + (have.isEmpty() ? "（没有可读属性）" : "（有：" + have + "）"));
+                    continue;
+                }
+            }
             if (p.needsService() && !HaRuleProbe.hasService(servicesJson, p.service)) {
                 out.add("第 " + no + " 条：✗ 服务 " + p.service + " 不存在");
                 continue;
@@ -1541,6 +1550,7 @@ public final class HaBridge {
         if (tok == null || tok.isEmpty()) return "还没填长期访问令牌。";
 
         StringBuilder sb = new StringBuilder();
+        JSONObject stateObj = null;   // v537：属性核对要用，作用域提到方法级
         // ① 实体在不在
         HttpURLConnection conn = null;
         try {
@@ -1552,12 +1562,23 @@ public final class HaBridge {
             }
             if (code == 401 || code == 403) return "✗ 令牌无效（HTTP " + code + "）。";
             if (code != 200) return "✗ 读取实体失败：HTTP " + code + "。";
-            JSONObject one = new JSONObject(readAll(conn.getInputStream()));
-            sb.append("✓ 实体在，当前 state=").append(one.optString("state", "?"));
+            stateObj = new JSONObject(readAll(conn.getInputStream()));
+            sb.append("✓ 实体在，当前 state=").append(stateObj.optString("state", "?"));
         } catch (Throwable t) {
             return "✗ 连不上：" + brief(t);
         } finally {
             close(conn);
+        }
+
+        // v537：attr 写了实体上不存在的属性时，运行期读到 null（面板动、HA 不动）
+        if (plan.checksAttr()) {
+            java.util.Set<String> keys = HaRuleProbe.attributesOfState(stateObj);
+            if (!keys.contains(plan.attr)) {
+                String have = HaRuleProbe.attrKeysText(keys);
+                return "✗ 实体 " + plan.entity + " 没有属性 " + plan.attr
+                        + (have.isEmpty() ? "（这个实体没有可读属性）。" : "（它有：" + have + "）。");
+            }
+            sb.append("，✓ 属性 ").append(plan.attr).append(" 在");
         }
 
         if (!plan.needsService()) {

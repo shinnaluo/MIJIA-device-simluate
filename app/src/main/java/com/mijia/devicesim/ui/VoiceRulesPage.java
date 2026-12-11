@@ -28,7 +28,6 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import androidx.core.content.ContextCompat;
 
 import com.mijia.devicesim.R;
 import com.mijia.devicesim.core.ConfigChannel;
@@ -95,7 +94,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
     private int C_TEXT;   // ink
     private int C_SUB;    // ink_muted
     private int C_ACCENT; // accent_deep
-    private int C_WARN;   // call_set
+    private int C_WARN;   // v537 琥珀警告色（Ui.warn）
 
     /** 房间词：出现在口令开头时抽出来放到「房间：」行，主体归一为设备族。*/
     private static final String[] ROOM_WORDS = {
@@ -157,7 +156,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         C_TEXT = Ui.ink(this);
         C_SUB = Ui.muted(this);
         C_ACCENT = Ui.accentDeep(this);
-        C_WARN = ContextCompat.getColor(this, R.color.call_set);
+        C_WARN = Ui.warn(this);
 
         ScrollView sv = new ScrollView(this);
         // 背景交给窗口统一画（themes.xml 的 windowBackground = bg_liquid）：

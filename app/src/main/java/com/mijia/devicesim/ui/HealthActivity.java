@@ -35,7 +35,6 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.content.ContextCompat;
 
 import com.mijia.devicesim.R;
 import com.mijia.devicesim.bridge.HaBridge;
@@ -117,7 +116,7 @@ public class HealthActivity extends AppCompatActivity {
         C_TEXT = Ui.ink(this);
         C_SUB = Ui.muted(this);
         C_ACCENT = Ui.accentDeep(this);
-        C_WARN = ContextCompat.getColor(this, R.color.call_set);
+        C_WARN = Ui.warn(this);   // v537：琥珀警告色，不再和失败红撞色
         C_FAIL = Ui.ERR_COLOR;
         C_OK = Ui.accentDeep(this);
 

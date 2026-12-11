@@ -30,11 +30,23 @@ public final class HaRuleProbe {
         public final String service;
         /** 说明：比如「caseMap 有 3 个开关，核对第一个」。*/
         public final String note;
+        /** v537：读哪个属性（规则里的 attr，默认 state）；空/state 表示不额外核对。*/
+        public final String attr;
 
         Plan(String entity, String service, String note) {
+            this(entity, service, note, "");
+        }
+
+        Plan(String entity, String service, String note, String attr) {
             this.entity = entity == null ? "" : entity.trim();
             this.service = service == null ? "" : service.trim();
             this.note = note == null ? "" : note;
+            this.attr = attr == null ? "" : attr.trim();
+        }
+
+        /** 需要核对属性名：attr 写了且不是 state。*/
+        public boolean checksAttr() {
+            return !attr.isEmpty() && !"state".equals(attr);
         }
 
         public boolean needsService() {
@@ -50,6 +62,7 @@ public final class HaRuleProbe {
                 rule.optString("numService", "").trim(),
                 rule.optString("actionService", "").trim(),
                 rule.optString("caseMap", "").trim(),
+                rule.optString("attr", "").trim(),
                 "false".equalsIgnoreCase(rule.optString("read", "true").trim()));
     }
 
@@ -61,14 +74,14 @@ public final class HaRuleProbe {
      */
     public static Plan ofProposal(HaAutoMapper.Proposal p) {
         if (p == null) return new Plan("", "", "");
-        return decide(p.entity, p.on, p.numService, "", p.caseMapOfSlots(), p.readOnly);
+        return decide(p.entity, p.on, p.numService, "", p.caseMapOfSlots(), "", p.readOnly);
     }
 
     /** 三条分支的公共核心：动作服务 > caseMap > 开关 on > 开关域 > 数值服务 > 只读。*/
     private static Plan decide(String entity, String on, String numService, String actionService,
-                              String caseMap, boolean readOnly) {
+                              String caseMap, String attr, boolean readOnly) {
         // ① 显式动作服务优先
-        if (!actionService.isEmpty()) return new Plan(entity, actionService, "");
+        if (!actionService.isEmpty()) return new Plan(entity, actionService, "", attr);
         // ② caseMap：米家一个枚举 ↔ HA 多个开关，核对第一个 case 的实体与服务
         if (!caseMap.isEmpty()) {
             List<String[]> cases = parseCases(caseMap);
@@ -80,15 +93,15 @@ public final class HaRuleProbe {
             }
         }
         // ③ 开关类：显式 on 或有开关域
-        if (!on.isEmpty()) return new Plan(entity, on, "");
+        if (!on.isEmpty()) return new Plan(entity, on, "", attr);
         String toggle = defaultToggleService(entity);
-        if (!toggle.isEmpty()) return new Plan(entity, toggle, "");
+        if (!toggle.isEmpty()) return new Plan(entity, toggle, "", attr);
         // ④ 数值下发（climate.set_temperature 这类）：服务名照样要核对，但不试写
         if (!numService.isEmpty()) {
-            return new Plan(entity, numService, "数值类规则只核对服务名，不下发（避免改掉 HA 里的设定值）");
+            return new Plan(entity, numService, "数值类规则只核对服务名，不下发（避免改掉 HA 里的设定值）", attr);
         }
         // ⑤ 只读规则：核对实体在不在即可
-        return new Plan(entity, "", readOnly ? "只读规则，核对实体是否存在" : "");
+        return new Plan(entity, "", readOnly ? "只读规则，核对实体是否存在" : "", attr);
     }
 
     /** 实体域 → 默认开关服务。数值/只读类的域（sensor、binary_sensor、weather…）返回空。*/
@@ -166,6 +179,64 @@ public final class HaRuleProbe {
         }
         return false;
     }
+    /**
+     * v537：这个实体带哪些属性（{@code GET /api/states} 清单里对应那一项的 attributes 键）。
+     *
+     * <p>「实体在、服务在」还不够 —— 规则里的 attr 写了实体上不存在的属性时，
+     * 运行期读到 null，面板照常动、HA 一动不动。这里把属性键取出来核对。
+     */
+    public static java.util.Set<String> attributesOf(String statesJson, String entity) {
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        if (statesJson == null || entity == null) return out;
+        String id = entity.trim();
+        if (id.isEmpty()) return out;
+        try {
+            JSONArray arr = new JSONArray(statesJson);
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null || !id.equals(o.optString("entity_id", ""))) continue;
+                collectAttrKeys(o, out);
+                return out;
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    /** 同上，但输入是单个实体的响应（{@code GET /api/states/<entity>}）。*/
+    public static java.util.Set<String> attributesOfState(JSONObject stateObj) {
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        collectAttrKeys(stateObj, out);
+        return out;
+    }
+
+    private static void collectAttrKeys(JSONObject stateObj, java.util.Set<String> out) {
+        if (stateObj == null) return;
+        JSONObject attrs = stateObj.optJSONObject("attributes");
+        if (attrs == null) return;
+        java.util.Iterator<String> it = attrs.keys();
+        while (it.hasNext()) {
+            String k = it.next();
+            if (k != null && !k.isEmpty()) out.add(k);
+        }
+    }
+
+    /** 把属性键拼成一行「brightness / color_temp / …」，超过 6 个只列前 6 个。*/
+    public static String attrKeysText(java.util.Set<String> keys) {
+        if (keys == null || keys.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        int n = 0;
+        for (String k : keys) {
+            if (n++ >= 6) {
+                sb.append(" / …共 ").append(keys.size()).append(" 个");
+                break;
+            }
+            if (sb.length() > 0) sb.append(" / ");
+            sb.append(k);
+        }
+        return sb.toString();
+    }
+
     /**
      * v536：保存前的结构自查 —— 只查「字段缺了/写歪了」这类本地就能判断的问题，
      * 不联网。返回逐条说明（「第 2 条：缺 entity」），空列表表示结构上没问题。
