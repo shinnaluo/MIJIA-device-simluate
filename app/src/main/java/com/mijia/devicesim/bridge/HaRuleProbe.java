@@ -1,0 +1,169 @@
+/*
+ * Author: WorkBuddy
+ * Last Modified At: 2026-12-11 14:40:00 +08:00
+ */
+package com.mijia.devicesim.bridge;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 一条 haMap 规则的「校验计划」+ 校验结果解析（v533）。
+ *
+ * <p>以前配完映射只能回米家面板点一下、再切到 HA 看实体有没有动；实体被改名、
+ * 服务名拼错时，米家面板照常响应、HA 一动不动，用户根本不知道该改哪儿。
+ * 这里把「这条规则该碰哪个实体、哪个服务」算出来，再用两个只读接口核对：
+ * {@code GET /api/states} 看实体还在不在，{@code GET /api/services} 看服务名拼没拼错。
+ * 只读、不下发，点一次不会把灯打开。
+ */
+public final class HaRuleProbe {
+
+    private HaRuleProbe() {
+    }
+
+    /** 一次校验要核对的东西。service 为空表示这条规则只读，不需要核对服务。*/
+    public static final class Plan {
+        public final String entity;
+        public final String service;
+        /** 说明：比如「caseMap 有 3 个开关，核对第一个」。*/
+        public final String note;
+
+        Plan(String entity, String service, String note) {
+            this.entity = entity == null ? "" : entity.trim();
+            this.service = service == null ? "" : service.trim();
+            this.note = note == null ? "" : note;
+        }
+
+        public boolean needsService() {
+            return !service.isEmpty();
+        }
+    }
+
+    /** 从一条已写入形态的规则（haMap 数组里的一项）算出校验计划。*/
+    public static Plan of(JSONObject rule) {
+        if (rule == null) return new Plan("", "", "");
+        return decide(rule.optString("entity", "").trim(),
+                rule.optString("on", "").trim(),
+                rule.optString("numService", "").trim(),
+                rule.optString("actionService", "").trim(),
+                rule.optString("caseMap", "").trim(),
+                "false".equalsIgnoreCase(rule.optString("read", "true").trim()));
+    }
+
+    /**
+     * 从编辑弹窗里的一条候选规则算出校验计划（v533）。
+     *
+     * <p>按用户此刻在界面上的选择算：档位改挂到别的实体时取 {@link HaAutoMapper.Proposal#caseMapOfSlots()}，
+     * 所以「还没写入就能先校验」。
+     */
+    public static Plan ofProposal(HaAutoMapper.Proposal p) {
+        if (p == null) return new Plan("", "", "");
+        return decide(p.entity, p.on, p.numService, "", p.caseMapOfSlots(), p.readOnly);
+    }
+
+    /** 三条分支的公共核心：动作服务 > caseMap > 开关 on > 开关域 > 数值服务 > 只读。*/
+    private static Plan decide(String entity, String on, String numService, String actionService,
+                              String caseMap, boolean readOnly) {
+        // ① 显式动作服务优先
+        if (!actionService.isEmpty()) return new Plan(entity, actionService, "");
+        // ② caseMap：米家一个枚举 ↔ HA 多个开关，核对第一个 case 的实体与服务
+        if (!caseMap.isEmpty()) {
+            List<String[]> cases = parseCases(caseMap);
+            if (!cases.isEmpty()) {
+                String[] c = cases.get(0);
+                String svc = c[1].isEmpty() ? defaultToggleService(c[0]) : c[1];
+                return new Plan(c[0].isEmpty() ? entity : c[0], svc,
+                        "caseMap 共 " + cases.size() + " 个开关，这里核对第一个「" + c[0] + "」");
+            }
+        }
+        // ③ 开关类：显式 on 或有开关域
+        if (!on.isEmpty()) return new Plan(entity, on, "");
+        String toggle = defaultToggleService(entity);
+        if (!toggle.isEmpty()) return new Plan(entity, toggle, "");
+        // ④ 数值下发（climate.set_temperature 这类）：服务名照样要核对，但不试写
+        if (!numService.isEmpty()) {
+            return new Plan(entity, numService, "数值类规则只核对服务名，不下发（避免改掉 HA 里的设定值）");
+        }
+        // ⑤ 只读规则：核对实体在不在即可
+        return new Plan(entity, "", readOnly ? "只读规则，核对实体是否存在" : "");
+    }
+
+    /** 实体域 → 默认开关服务。数值/只读类的域（sensor、binary_sensor、weather…）返回空。*/
+    public static String defaultToggleService(String entity) {
+        String domain = domainOf(entity);
+        if (domain.isEmpty()) return "";
+        if ("switch".equals(domain) || "light".equals(domain) || "fan".equals(domain)
+                || "input_boolean".equals(domain) || "humidifier".equals(domain)
+                || "automation".equals(domain) || "script".equals(domain)
+                || "media_player".equals(domain)) {
+            return domain + ".turn_on";
+        }
+        return "";
+    }
+
+    public static String domainOf(String entity) {
+        if (entity == null) return "";
+        int dot = entity.indexOf('.');
+        return dot > 0 ? entity.substring(0, dot) : "";
+    }
+
+    /** "值=实体[|开服务|关服务|参数],…" → 每项 [实体, 开服务]。*/
+    static List<String[]> parseCases(String caseMap) {
+        List<String[]> out = new ArrayList<String[]>();
+        if (caseMap == null || caseMap.trim().isEmpty()) return out;
+        for (String item : caseMap.split(",")) {
+            String[] kv = item.split("=", 2);
+            if (kv.length != 2) continue;
+            String[] parts = kv[1].split("\\|");
+            String ent = parts.length > 0 ? parts[0].trim() : "";
+            String on = parts.length > 1 ? parts[1].trim() : "";
+            if (ent.isEmpty()) continue;
+            out.add(new String[]{ent, on});
+        }
+        return out;
+    }
+
+    /* ---------- 结果解析（纯函数，给单测钉住） ---------- */
+
+    /** 在 {@code GET /api/states} 的响应里找这个实体，返回它的 state；找不到返回 null。*/
+    public static String stateOf(String statesJson, String entity) {
+        if (statesJson == null || entity == null) return null;
+        String id = entity.trim();
+        if (id.isEmpty()) return null;
+        try {
+            JSONArray arr = new JSONArray(statesJson);
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                if (id.equals(o.optString("entity_id", ""))) return o.optString("state", "");
+            }
+        } catch (Throwable ignored) {
+            return null;
+        }
+        return null;
+    }
+
+    /** 在 {@code GET /api/services} 的响应里找 domain.service。service 传 "light.turn_on" 形式。*/
+    public static boolean hasService(String servicesJson, String service) {
+        if (servicesJson == null || service == null) return false;
+        int dot = service.indexOf('.');
+        if (dot <= 0 || dot + 1 >= service.length()) return false;
+        String domain = service.substring(0, dot).trim();
+        String name = service.substring(dot + 1).trim();
+        try {
+            JSONArray arr = new JSONArray(servicesJson);
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null || !domain.equals(o.optString("domain", ""))) continue;
+                JSONObject svcs = o.optJSONObject("services");
+                return svcs != null && svcs.has(name);
+            }
+        } catch (Throwable ignored) {
+            return false;
+        }
+        return false;
+    }
+}

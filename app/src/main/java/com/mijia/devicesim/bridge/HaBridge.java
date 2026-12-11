@@ -1410,6 +1410,65 @@ public final class HaBridge {
     }
 
     /**
+     * 校验一条 haMap 规则引用的实体与服务（v533，纯只读）。调用方须已在子线程。
+     *
+     * <p>先 {@code GET /api/states} 找实体（顺带把 state 带回来），再 {@code GET /api/services}
+     * 看服务名拼没拼错。不发任何写命令，点一次不会把灯打开。
+     */
+    public static String probeRule(String baseUrl, String token, HaRuleProbe.Plan plan) {
+        if (plan == null || plan.entity.isEmpty()) return "这条规则没有填实体，先选一个实体。";
+        final String base = normalizeBase(baseUrl);
+        final String tok = token == null ? null : token.trim();
+        if (base == null || base.isEmpty()) return "还没填 HA 地址。";
+        if (tok == null || tok.isEmpty()) return "还没填长期访问令牌。";
+
+        StringBuilder sb = new StringBuilder();
+        // ① 实体在不在
+        HttpURLConnection conn = null;
+        try {
+            conn = HaHttp.open(base, tok, "GET", "/api/states/" + plan.entity, null,
+                    HaHttp.TEST_TIMEOUT_MS, HaHttp.TEST_TIMEOUT_MS);
+            int code = conn.getResponseCode();
+            if (code == 404) {
+                return "✗ 实体 " + plan.entity + " 在 HA 里找不到（改名或已删除）。";
+            }
+            if (code == 401 || code == 403) return "✗ 令牌无效（HTTP " + code + "）。";
+            if (code != 200) return "✗ 读取实体失败：HTTP " + code + "。";
+            JSONObject one = new JSONObject(readAll(conn.getInputStream()));
+            sb.append("✓ 实体在，当前 state=").append(one.optString("state", "?"));
+        } catch (Throwable t) {
+            return "✗ 连不上：" + brief(t);
+        } finally {
+            close(conn);
+        }
+
+        if (!plan.needsService()) {
+            if (!plan.note.isEmpty()) sb.append("（").append(plan.note).append("）");
+            return sb.toString();
+        }
+
+        // ② 服务名在不在
+        conn = null;
+        try {
+            conn = HaHttp.open(base, tok, "GET", "/api/services", null,
+                    HaHttp.TEST_TIMEOUT_MS, HaHttp.TEST_TIMEOUT_MS);
+            int code = conn.getResponseCode();
+            if (code != 200) return sb + "；✗ 读服务列表失败：HTTP " + code + "。";
+            String body = readAll(conn.getInputStream());
+            if (!HaRuleProbe.hasService(body, plan.service)) {
+                return sb + "；✗ 服务 " + plan.service + " 不存在，检查服务名或实体域。";
+            }
+            sb.append("；✓ 服务 ").append(plan.service).append(" 存在");
+        } catch (Throwable t) {
+            return sb + "；✗ 读服务列表异常：" + brief(t);
+        } finally {
+            close(conn);
+        }
+        if (!plan.note.isEmpty()) sb.append("（").append(plan.note).append("）");
+        return sb.toString();
+    }
+
+    /**
      * 同步拿一份实体 ID 集合（v532，体检核 haMap 用）。调用方必须已在子线程。
      *
      * <p>先看 2 分钟内的缓存：体检前脚刚测完连接，这里再拉一遍 MB 级的 /api/states

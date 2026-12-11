@@ -1274,7 +1274,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                         + "不会自动打开应用；下次打开才加载新 Hook，米家还会重扫一遍真设备清单。\n\n"
                         + "改完任意配置或装新版后用。未保存的编辑不会丢失，需要 root 授权。继续？")
                 .setPositiveButton("重启", (d, w) -> restartScope())
-                .setNegativeButton(R.string.action_cancel, null)
+                .setNegativeButton(Ui.cancelText(this), null)
                 .show();
     }
 
@@ -1468,7 +1468,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 .setMessage("HA 令牌和设备 token 被打码成 ***REDACTED***，导入后需要到「HA 连接设置」重新填令牌，"
                         + "否则小爱发 HA 会 401。设备清单、别名、转发规则都正常导入。继续？")
                 .setPositiveButton("继续导入", (d, w) -> applyMerge(planMerge(parsed, true), true))
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(Ui.cancelText(this), null)
                 .show();
     }
 
@@ -1668,7 +1668,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                         adapter.reload();
                         toast("已新增副本：" + dup.name);
                     })
-                    .setNegativeButton(R.string.action_cancel, null)
+                    .setNegativeButton(Ui.cancelText(this), null)
                     .show();
         } else if (c.kind == ClipCandidate.MAP) {
             pickDeviceForMap(c.mapJson);
@@ -1695,7 +1695,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                     persist();
                     toast("已写入 haMap：" + dev.name);
                 })
-                .setNegativeButton(R.string.action_cancel, null)
+                .setNegativeButton(Ui.cancelText(this), null)
                 .show();
     }
 
@@ -1928,10 +1928,10 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                     "只导设备：附属数据保持现状",
                     "只导语音表：房间 / 真设备绑定保持现状"},
                     (d, which) -> commitImport(r, which));
-            ib.setNegativeButton(R.string.action_cancel, null);
+            ib.setNegativeButton(Ui.cancelText(this), null);
         } else {
             ib.setPositiveButton(R.string.action_import, (d, w) -> commitImport(r, 0));
-            ib.setNegativeButton(R.string.action_cancel, null);
+            ib.setNegativeButton(Ui.cancelText(this), null);
         }
         ib.show();
     }
@@ -2042,7 +2042,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                         toast("保存失败，房间名没有改");
                     }
                 })
-                .setNegativeButton(R.string.action_cancel, null)
+                .setNegativeButton(Ui.cancelText(this), null)
                 .show();
     }
 
@@ -2237,7 +2237,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                     ensureLibrary();
                     if (libraryPage != null) libraryPage.createDevice(model);
                 })
-                .setNegativeButton(R.string.action_cancel, null)
+                .setNegativeButton(Ui.cancelText(this), null)
                 .show();
     }
 

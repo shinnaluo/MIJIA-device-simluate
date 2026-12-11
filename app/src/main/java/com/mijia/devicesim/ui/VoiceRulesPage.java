@@ -1793,7 +1793,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
                     .setPositiveButton("知道了", (d, w) -> {
                         if (after != null) after.run();
                     })
-                    .setNegativeButton(android.R.string.cancel, (d, w) -> abortImportQueue())
+                    .setNegativeButton(Ui.cancelText(this), (d, w) -> abortImportQueue())
                     .show();
             return;
         }
@@ -1803,7 +1803,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
                 .setTitle("导入可读表")
                 .setMessage(msg.toString())
                 .setPositiveButton("应用这版", (d, w) -> doImportCsv(oldJson, rows, after))
-                .setNegativeButton(android.R.string.cancel, (d, w) -> abortImportQueue())
+                .setNegativeButton(Ui.cancelText(this), (d, w) -> abortImportQueue())
                 .show();
     }
 
@@ -1870,7 +1870,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
                 .setMessage("导入前的备份写不进应用目录（可能是存储满了）。\n\n"
                         + "导入之后「撤销上次导入」会不可用，也没法再回到现在这张表。\n仍要导入吗？")
                 .setPositiveButton("仍然导入", (d, w) -> go.run())
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(Ui.cancelText(this), null)
                 .show();
     }
 
@@ -2060,7 +2060,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
                         "只补齐缺失口令（保留现有，只追加新设备的）",
                         "重新生成（整表覆盖，生成前自动备份）"
                 }, (d, w) -> regenerate(w == 0))
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(Ui.cancelText(this), null)
                 .show();
     }
 
@@ -2076,7 +2076,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
                     else if (w == 1) startExportCsv();
                     else startExportBoth();
                 })
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(Ui.cancelText(this), null)
                 .show();
     }
 
@@ -2092,7 +2092,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
                     else if (w == 1) startImportCsv();
                     else startImportAll();
                 })
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(Ui.cancelText(this), null)
                 .show();
     }
 
@@ -2131,7 +2131,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
                     if (files.get(w) == null) undoLastChange();
                     else confirmRestoreFile(files.get(w), labels.get(w));
                 })
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(Ui.cancelText(this), null)
                 .show();
     }
 
@@ -2186,7 +2186,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
                         render();
                     }
                 })
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(Ui.cancelText(this), null)
                 .show();
     }
 

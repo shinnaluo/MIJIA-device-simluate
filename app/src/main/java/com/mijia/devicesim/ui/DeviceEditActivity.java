@@ -44,6 +44,7 @@ import com.mijia.devicesim.bridge.ForwardBridge;
 import com.mijia.devicesim.bridge.HaAutoMapper;
 import com.mijia.devicesim.bridge.HaBridge;
 import com.mijia.devicesim.bridge.HaEntity;
+import com.mijia.devicesim.bridge.HaRuleProbe;
 import com.mijia.devicesim.core.ConfigChannel;
 import com.mijia.devicesim.core.Consts;
 import com.mijia.devicesim.core.DeviceCatalog;
@@ -408,7 +409,7 @@ public class DeviceEditActivity extends AppCompatActivity {
         int[] colors = new int[]{getColor(R.color.accent), getColor(R.color.ink_muted)};
         cb.setButtonTintList(new android.content.res.ColorStateList(states, colors));
         cb.setTextSize(12f);
-        cb.setTextColor(getColor(R.color.ink));
+        cb.setTextColor(Ui.ink(this));
     }
 
     /** 说明文字装进淡玻璃卡片：弹窗里不再是一大段裸灰字贴在标题下面。*/
@@ -445,7 +446,7 @@ public class DeviceEditActivity extends AppCompatActivity {
                 TextView title = new TextView(DeviceEditActivity.this);
                 title.setId(android.R.id.text1);
                 title.setTextSize(14f);
-                title.setTextColor(getColor(R.color.ink));
+                title.setTextColor(Ui.ink(DeviceEditActivity.this));
                 title.setSingleLine(true);
                 title.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 row.addView(title);
@@ -505,7 +506,7 @@ public class DeviceEditActivity extends AppCompatActivity {
         TextView title = new TextView(this);
         title.setText("米家三方设备映射（可选）");
         title.setTextSize(15f);
-        title.setTextColor(getColor(R.color.ink));
+        title.setTextColor(Ui.ink(this));
         title.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         head.addView(title);
         fwdSwitch = new androidx.appcompat.widget.SwitchCompat(this);
@@ -534,7 +535,7 @@ public class DeviceEditActivity extends AppCompatActivity {
         // 跟本页「所属家庭 / 所属房间」两行完全同款：44dp 高、14sp、同一张药丸底。
         fwdTargetText = new TextView(this);
         fwdTargetText.setTextSize(13f);
-        fwdTargetText.setTextColor(getColor(R.color.ink));
+        fwdTargetText.setTextColor(Ui.ink(this));
         fwdTargetText.setBackgroundResource(R.drawable.bg_glass_pill_input);
         fwdTargetText.setPadding(dp(14), dp(8), dp(14), dp(8));
         fwdTargetText.setMinimumHeight(dp(44));
@@ -635,7 +636,7 @@ public class DeviceEditActivity extends AppCompatActivity {
         TextView title = new TextView(this);
         title.setText("HA 映射（Home Assistant）");
         title.setTextSize(15f);
-        title.setTextColor(getColor(R.color.ink));
+        title.setTextColor(Ui.ink(this));
         title.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         head.addView(title);
         haSwitch = new androidx.appcompat.widget.SwitchCompat(this);
@@ -777,7 +778,7 @@ public class DeviceEditActivity extends AppCompatActivity {
                 | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         field.setBackgroundResource(R.drawable.bg_glass_input);
         field.setPadding(dp(12), dp(10), dp(12), dp(10));
-        field.setTextColor(getColor(R.color.ink));
+        field.setTextColor(Ui.ink(this));
         field.setHintTextColor(getColor(R.color.ink_muted));
         field.setText(HaBridge.haMapOf(dev));
         field.setHint("[{\"prop\":\"2:1\",\"entity\":\"light.xxx\"}]");
@@ -796,7 +797,7 @@ public class DeviceEditActivity extends AppCompatActivity {
                 .setView(sv)
                 .setPositiveButton("保存", null)     // 点下去先别关，校验通过才算数
                 .setNeutralButton("清空映射", null)
-                .setNegativeButton("取消", null)
+                .setNegativeButton(Ui.cancelText(this), null)
                 .create();
         haMapDialog = dlg;
         haMapAfterWrite = () -> {
@@ -971,7 +972,7 @@ public class DeviceEditActivity extends AppCompatActivity {
                         .setMessage(error + "\n\n编辑现有映射要先读回实体清单，"
                                 + "连不上就展不开档位候选。")
                         .setPositiveButton("重试", (d, w) -> fetchHaEntitiesForEdit(field, spec, url, token, false))
-                        .setNegativeButton("取消", null)
+                        .setNegativeButton(Ui.cancelText(this), null)
                         .show();
                 return;
             }
@@ -1054,7 +1055,7 @@ public class DeviceEditActivity extends AppCompatActivity {
                         + "· 长期访问令牌是否被删除或过期\n"
                         + "· HA 服务本身是否在运行")
                 .setPositiveButton("重试", (d, w) -> fetchHaEntities(field, spec, url, token, false))
-                .setNegativeButton("取消", null)
+                .setNegativeButton(Ui.cancelText(this), null)
                 .show();
     }
 
@@ -1147,7 +1148,7 @@ public class DeviceEditActivity extends AppCompatActivity {
         k.search = new UiInput(this);
         k.search.setSingleLine(true);
         k.search.setTextSize(13f);
-        k.search.setTextColor(getColor(R.color.ink));
+        k.search.setTextColor(Ui.ink(this));
         k.search.setHintTextColor(getColor(R.color.ink_muted));
         k.search.setHint("搜名称或 entity_id，例如 客厅 / light.");
         k.search.setBackgroundResource(R.drawable.bg_glass_pill_input);
@@ -1223,7 +1224,7 @@ public class DeviceEditActivity extends AppCompatActivity {
         k.batchBar.setVisibility(View.GONE);
         k.batchText = new TextView(this);
         k.batchText.setTextSize(12f);
-        k.batchText.setTextColor(getColor(R.color.ink));
+        k.batchText.setTextColor(Ui.ink(this));
         k.batchText.setLayoutParams(new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         k.batchBar.addView(k.batchText);
@@ -1281,7 +1282,7 @@ public class DeviceEditActivity extends AppCompatActivity {
         k.dlg = new AlertDialog.Builder(this)
                 .setTitle("② 选 HA 实体（共 " + idx.sorted.size() + " 条）")
                 .setView(k.wrap)
-                .setNegativeButton("取消", null)
+                .setNegativeButton(Ui.cancelText(this), null)
                 .create();
         return k;
     }
@@ -1556,7 +1557,7 @@ public class DeviceEditActivity extends AppCompatActivity {
         summary.setText("共 " + proposals.size() + " 条：已匹配 " + (proposals.size() - needChoice - unsupported)
                 + " · 待确认 " + needChoice + " · 无法映射 " + unsupported);
         summary.setTextSize(12f);
-        summary.setTextColor(getColor(R.color.ink));
+        summary.setTextColor(Ui.ink(this));
         summary.setPadding(0, 0, 0, dp(6));
         wrap.addView(summary);
 
@@ -1572,7 +1573,7 @@ public class DeviceEditActivity extends AppCompatActivity {
                         : "（" + proposals.size() + " 条）"))
                 .setView(sv)
                 .setPositiveButton("写入 haMap", (d, w) -> applyProposals(field, rows))
-                .setNegativeButton("取消", null)
+                .setNegativeButton(Ui.cancelText(this), null)
                 .show();
     }
 
@@ -1614,6 +1615,17 @@ public class DeviceEditActivity extends AppCompatActivity {
             detail.setPadding(dp(30), 0, 0, dp(2));
             wrap.addView(detail);
 
+            // v533：校验这条规则指向的实体与服务名（只读两查，不发写命令，点了不会把灯打开）
+            if (!p.entity.trim().isEmpty()) {
+                Button probe = pillButton("校验这条（查实体与服务名）");
+                LinearLayout.LayoutParams prLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(38));
+                prLp.leftMargin = dp(30);
+                prLp.bottomMargin = dp(4);
+                wrap.addView(probe, prLp);
+                probe.setOnClickListener(v -> probeProposal(p, probe));
+            }
+
             // v516：数值/开关类映射也能换来源实体 —— 米家的甲醛、温度这些在 HA 里常常
             // 挂错地方（挂在 climate 属性上、或名字对不上），这里直接改挂到别的 sensor。
             if (p.slots.isEmpty() && p.caseMap.isEmpty()) {
@@ -1621,7 +1633,7 @@ public class DeviceEditActivity extends AppCompatActivity {
                 srcLine.setText("来源实体　" + p.entity
                         + (p.haUnit.isEmpty() ? "" : "（" + p.haUnit + "）"));
                 srcLine.setTextSize(11f);
-                srcLine.setTextColor(getColor(R.color.ink));
+                srcLine.setTextColor(Ui.ink(this));
                 srcLine.setPadding(dp(30), 0, 0, dp(2));
                 wrap.addView(srcLine);
                 Button repoint = pillButton("改挂实体…（换成别的 HA 实体 / 传感器）");
@@ -1638,7 +1650,7 @@ public class DeviceEditActivity extends AppCompatActivity {
                 final TextView src = new TextView(this);
                 src.setText("来源实体：未选择");
                 src.setTextSize(11f);
-                src.setTextColor(getColor(R.color.ink));
+                src.setTextColor(Ui.ink(this));
                 src.setPadding(dp(30), 0, 0, dp(2));
                 wrap.addView(src);
                 Button choose = pillButton("选择实体…");
@@ -1746,6 +1758,49 @@ public class DeviceEditActivity extends AppCompatActivity {
             }
         }
 
+    }
+
+    /**
+     * 校验一条映射：先查实体在不在，再查服务名拼没拼对（v533）。
+     *
+     * <p>只读、不下发：用户配错时最怕「面板点了没反应」，这里点一次就能指出是实体改名、
+     * 还是服务名写错，不用再去 HA 开发者工具里对着抄。
+     */
+    private void probeProposal(final HaAutoMapper.Proposal p, final Button btn) {
+        SimConfig curCfg = UiBackend.config();
+        final String url = curCfg == null || curCfg.haBaseUrl == null ? "" : curCfg.haBaseUrl;
+        final String token = curCfg == null || curCfg.haToken == null ? "" : curCfg.haToken;
+        if (url.trim().isEmpty() || token.trim().isEmpty()) {
+            toast("先到「更多 → HA 连接设置」填地址与长期令牌");
+            return;
+        }
+        final HaRuleProbe.Plan plan = HaRuleProbe.ofProposal(p);
+        btn.setEnabled(false);
+        btn.setText("校验中…");
+        new Thread(() -> {
+            String out;
+            try {
+                out = HaBridge.probeRule(url, token, plan);
+            } catch (Throwable t) {
+                out = "✗ 校验异常：" + t;
+            }
+            final String res = out == null ? "✗ 没有返回结果" : out;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                btn.setEnabled(true);
+                boolean ok = res.startsWith("✓");
+                btn.setText(ok ? "✓ 校验通过" : "✗ 未通过，点看详情");
+                if (ok) {
+                    toast(res);
+                } else {
+                    new AlertDialog.Builder(this)
+                            .setTitle("校验结果")
+                            .setMessage(res)
+                            .setPositiveButton("知道了", null)
+                            .show();
+                }
+            });
+        }).start();
     }
 
     /**
@@ -1947,7 +2002,7 @@ public class DeviceEditActivity extends AppCompatActivity {
                 main.setText((cur ? "✔ " : "") + e.name + "　" + shownVal
                         + (unit.isEmpty() ? "" : " " + unit));
                 main.setTextSize(13f);
-                main.setTextColor(getColor(R.color.ink));
+                main.setTextColor(Ui.ink(this));
                 row.addView(main);
                 TextView sub = new TextView(this);
                 sub.setText(e.id + (attr.isEmpty() ? "" : "　读 attributes." + attr));
@@ -1986,7 +2041,7 @@ public class DeviceEditActivity extends AppCompatActivity {
         holder[0] = new AlertDialog.Builder(this)
                 .setTitle("改挂实体（" + (p.propName.isEmpty() ? p.prop : p.propName) + "）")
                 .setView(outer)
-                .setNegativeButton("取消", null)
+                .setNegativeButton(Ui.cancelText(this), null)
                 .show();
     }
 
@@ -2074,7 +2129,7 @@ public class DeviceEditActivity extends AppCompatActivity {
         final AlertDialog dlg = new AlertDialog.Builder(this)
                 .setTitle("选「" + p.title + "」的来源实体")
                 .setView(wrap)
-                .setNegativeButton("取消", null)
+                .setNegativeButton(Ui.cancelText(this), null)
                 .create();
 
         final Runnable refill = new Runnable() {
@@ -2354,7 +2409,7 @@ public class DeviceEditActivity extends AppCompatActivity {
             pickDialog = new AlertDialog.Builder(this)
                     .setTitle(title)
                     .setView(scroll)
-                    .setNegativeButton(R.string.action_cancel, null)
+                    .setNegativeButton(Ui.cancelText(this), null)
                     .create();
             pickDialog.show();
         } catch (Throwable t) {
@@ -2385,7 +2440,7 @@ public class DeviceEditActivity extends AppCompatActivity {
                 pickDialog = new AlertDialog.Builder(this)
                         .setTitle(title)
                         .setView(fs)
-                        .setNegativeButton(R.string.action_cancel, null)
+                        .setNegativeButton(Ui.cancelText(this), null)
                         .create();
                 pickDialog.show();
             } catch (Throwable t2) {
@@ -2399,7 +2454,7 @@ public class DeviceEditActivity extends AppCompatActivity {
                 new AlertDialog.Builder(this)
                         .setTitle(title)
                         .setItems(labels, (dd, w) -> applyRealDevice(fallback.get(w)))
-                        .setNegativeButton(R.string.action_cancel, null)
+                        .setNegativeButton(Ui.cancelText(this), null)
                         .show();
             }
         }
@@ -2439,7 +2494,7 @@ public class DeviceEditActivity extends AppCompatActivity {
         TextView name = new TextView(this);
         name.setText(nameText);
         name.setTextSize(15f);
-        name.setTextColor(getColor(R.color.ink));
+        name.setTextColor(Ui.ink(this));
         name.getPaint().setFakeBoldText(true);
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -2574,7 +2629,7 @@ public class DeviceEditActivity extends AppCompatActivity {
         TextView title = new TextView(this);
         title.setText("语音别名（喊别名也能控制这台）");
         title.setTextSize(15f);
-        title.setTextColor(getColor(R.color.ink));
+        title.setTextColor(Ui.ink(this));
         box.addView(title);
 
         TextView intro = new TextView(this);
@@ -2666,7 +2721,7 @@ public class DeviceEditActivity extends AppCompatActivity {
         TextView title = new TextView(this);
         title.setText("默认指令（喊通用口令时执行哪条）");
         title.setTextSize(15f);
-        title.setTextColor(getColor(R.color.ink));
+        title.setTextColor(Ui.ink(this));
         box.addView(title);
 
         TextView intro = new TextView(this);

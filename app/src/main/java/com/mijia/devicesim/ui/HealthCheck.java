@@ -312,6 +312,38 @@ public final class HealthCheck {
             Log.w("型号库体检失败: " + t);
         }
 
+        // ⑩.5 v533：启用设备的型号是不是还在型号库里。
+        // 换源、回滚、仓库下架型号之后，设备取不到 spec，面板会空白；原来只有设备自己的
+        // 状态串提一句「无 spec（面板可能空白，需先导入）」，体检这边始终是绿的。
+        try {
+            int checked = 0;
+            int missing = 0;
+            StringBuilder bad = new StringBuilder();
+            for (SimDevice d : cfg.enabledDevices()) {
+                String model = d.model == null ? "" : d.model.trim();
+                if (model.isEmpty()) continue;
+                checked++;
+                boolean absent;
+                try {
+                    absent = com.mijia.devicesim.core.SpecRepository.forModel(ctx, model) == null;
+                } catch (Throwable t) {
+                    absent = false;      // 读失败不能当「库里没有」，否则满屏假警告
+                }
+                if (!absent) continue;
+                missing++;
+                if (bad.length() < 160) {
+                    bad.append(d.name.isEmpty() ? d.did : d.name).append(" → ").append(model).append("；");
+                }
+            }
+            if (missing > 0) {
+                r.checks.add(new Check(WARN, "型号在库里找不到 " + missing + " 台",
+                        bad + "换源 / 回滚 / 仓库下架型号之后会出现，这类设备面板会是空的。到型号库页搜这个型号，或重新导入 spec。",
+                        "library"));
+            }
+        } catch (Throwable t) {
+            Log.w("型号覆盖体检失败: " + t);
+        }
+
         // ⑪ root 授权：重启作用域依赖它，也是导入配置后自动重启的前提。
         // 探测本身会跑一次 su（未授权时会弹系统授权框），只在体检页做，首页不做。
         if (rootCheck != null) {

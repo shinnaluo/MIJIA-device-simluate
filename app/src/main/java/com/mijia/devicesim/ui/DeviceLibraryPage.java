@@ -492,7 +492,7 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
                     }
                     Toasts.show(this, "已恢复默认更新源");
                 })
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(Ui.cancelText(this), null)
                 .show();
     }
 
@@ -980,7 +980,7 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
                         (d, w) -> apply.accept(new java.util.LinkedHashSet<>(adapter.picked)))
                 .setNeutralButton(R.string.filter_all,
                         (d, w) -> apply.accept(new java.util.LinkedHashSet<>()))
-                .setNegativeButton(R.string.action_cancel, null)
+                .setNegativeButton(Ui.cancelText(this), null)
                 .show();
     }
 

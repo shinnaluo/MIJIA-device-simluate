@@ -159,7 +159,7 @@ public final class HaSettingsSheet {
                     cfg.haPollMs = 1500L;
                     persist.run();
                 })
-                .setNegativeButton(R.string.action_cancel, null)
+                .setNegativeButton(Ui.cancelText(act), null)
                 .show();
     }
 

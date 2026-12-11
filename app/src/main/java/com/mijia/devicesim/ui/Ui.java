@@ -30,6 +30,24 @@ public final class Ui {
     }
 
     /**
+     * 正文主色（v533）：{@code Ui.ink(this)} 在设备编辑页写过 42 次，
+     * 换色值时得逐处找；统一从这里取。
+     */
+    public static int ink(Context ctx) {
+        return androidx.core.content.ContextCompat.getColor(ctx, com.mijia.devicesim.R.color.ink);
+    }
+
+    /**
+     * 弹窗「取消」按钮的文案（v533）：以前 21 处在各自类里写死字面量「取消」，
+     * 只有这里走 {@code android.R.string.cancel}；系统语言是英文时，同一个流程里
+     * 可能一个按钮写着 Cancel、另一个写着「取消」。统一取系统资源。
+     */
+    public static CharSequence cancelText(Context ctx) {
+        if (ctx == null) return "取消";
+        return ctx.getResources().getText(android.R.string.cancel);
+    }
+
+    /**
      * 页面里的「玻璃卡」容器（v529 收口）。
      *
      * <p>体检页和语音页各自写了一份一模一样的：{@code bg_glass_card_faint} 底、
@@ -99,7 +117,7 @@ public final class Ui {
                 .setPositiveButton(okText, (d, w) -> {
                     if (onOk != null) onOk.run();
                 })
-                .setNegativeButton(android.R.string.cancel, (d, w) -> {
+                .setNegativeButton(cancelText(act), (d, w) -> {
                     if (onCancel != null) onCancel.run();
                 })
                 .setCancelable(true);

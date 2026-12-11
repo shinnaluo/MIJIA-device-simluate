@@ -229,7 +229,7 @@ public class DebugActivity extends AppCompatActivity {
                     Toasts.show(this, ok ? "已写入：" + value : getString(R.string.msg_save_failed));
                     refresh();
                 })
-                .setNegativeButton(R.string.action_cancel, null)
+                .setNegativeButton(Ui.cancelText(this), null)
                 .setNeutralButton(R.string.action_clear_override, (dialog, w) -> {
                     StateBridge.writeProp(this, d.did, key, null);
                     refresh();

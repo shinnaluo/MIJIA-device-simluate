@@ -313,7 +313,7 @@ public class HealthActivity extends AppCompatActivity {
                     .setTitle("HA 连接设置")
                     .setMessage("回到主界面 → 底部「更多」→ HA 连接设置，可测试连接。")
                     .setPositiveButton("回主界面", (dd, w) -> finish())
-                    .setNegativeButton(android.R.string.cancel, null);
+                    .setNegativeButton(Ui.cancelText(this), null);
             d.show();
             return;
         }
@@ -323,6 +323,8 @@ public class HealthActivity extends AppCompatActivity {
         else if ("restart".equals(action)) intent = new Intent(this, MainActivity.class)
                 .putExtra(BottomTabs.EXTRA_TAB, BottomTabs.TAB_MORE);
         else if (action.startsWith("forward:")) intent = new Intent(this, MainActivity.class);
+        else if ("library".equals(action)) intent = new Intent(this, MainActivity.class)
+                .putExtra(BottomTabs.EXTRA_TAB, BottomTabs.TAB_LIBRARY);
         else if (action.startsWith("device:")) intent = new Intent(this, DeviceEditActivity.class)
                 .putExtra(DeviceEditActivity.EXTRA_DID, action.substring("device:".length()));
         if (intent != null) {
@@ -350,7 +352,7 @@ public class HealthActivity extends AppCompatActivity {
                     toast("已迁移 " + n + " 台，重新体检中");
                     startCheck();
                 })
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(Ui.cancelText(this), null)
                 .show();
     }
 
