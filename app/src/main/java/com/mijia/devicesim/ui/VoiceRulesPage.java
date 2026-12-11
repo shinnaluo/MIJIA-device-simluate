@@ -155,7 +155,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
     View create(Bundle savedInstanceState) {
         // 与模块其余页面共用同一套色板（见 colors.xml）
         C_TEXT = ContextCompat.getColor(this, R.color.ink);
-        C_SUB = ContextCompat.getColor(this, R.color.ink_muted);
+        C_SUB = Ui.muted(this);
         C_ACCENT = ContextCompat.getColor(this, R.color.accent_deep);
         C_WARN = ContextCompat.getColor(this, R.color.call_set);
 

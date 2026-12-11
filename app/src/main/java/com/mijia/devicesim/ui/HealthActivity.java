@@ -115,7 +115,7 @@ public class HealthActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         C_TEXT = ContextCompat.getColor(this, R.color.ink);
-        C_SUB = ContextCompat.getColor(this, R.color.ink_muted);
+        C_SUB = Ui.muted(this);
         C_ACCENT = ContextCompat.getColor(this, R.color.accent_deep);
         C_WARN = ContextCompat.getColor(this, R.color.call_set);
         C_FAIL = ContextCompat.getColor(this, R.color.call_set);
@@ -133,7 +133,7 @@ public class HealthActivity extends AppCompatActivity {
         setContentView(scroll);
         EdgeToEdge.apply(this);
 
-        root.addView(text("体检与调试", 19, true, C_ACCENT));
+        root.addView(text("体检与调试", 18, true, C_ACCENT));
         TextView intro = text("绿=正常，黄=留意，红=点一下直达修复。", 12, false, C_SUB);
         intro.setPadding(0, dp(4), 0, dp(12));
         root.addView(intro);

@@ -37,6 +37,11 @@ public final class Ui {
         return androidx.core.content.ContextCompat.getColor(ctx, com.mijia.devicesim.R.color.ink);
     }
 
+    /** 次级文字色（v534）：以前 29 处直接 getColor(R.color.ink_muted)，和 ink 一样收口到这里。 */
+    public static int muted(Context ctx) {
+        return androidx.core.content.ContextCompat.getColor(ctx, com.mijia.devicesim.R.color.ink_muted);
+    }
+
     /**
      * 弹窗「取消」按钮的文案（v533）：以前 21 处在各自类里写死字面量「取消」，
      * 只有这里走 {@code android.R.string.cancel}；系统语言是英文时，同一个流程里

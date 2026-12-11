@@ -2512,7 +2512,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             if (viewType == TYPE_HEADER) {
                 TextView t = new TextView(parent.getContext());
                 t.setTextSize(13f);
-                t.setTextColor(ContextCompat.getColor(MainActivity.this, R.color.ink_muted));
+                t.setTextColor(Ui.muted(MainActivity.this));
                 t.setPadding(dp(18), dp(12), dp(8), dp(4));
                 return new HeaderHolder(t);
             }

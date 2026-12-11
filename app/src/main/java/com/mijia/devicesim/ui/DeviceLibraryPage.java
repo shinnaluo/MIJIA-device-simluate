@@ -1001,7 +1001,7 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
             tv.setText(String.valueOf(letters.get(i)));
             tv.setTextSize(10);
             tv.setGravity(Gravity.CENTER);
-            tv.setTextColor(getColor(R.color.ink_muted));
+            tv.setTextColor(Ui.muted(this));
             tv.setLayoutParams(new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
             bar.addView(tv);

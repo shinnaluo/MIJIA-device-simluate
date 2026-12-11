@@ -495,6 +495,26 @@ public final class HaBridge {
         sLastFailOutcome = null;
     }
 
+    /* v534：同步健康度写进调用流水，管理界面不用点「测试连接」也能看出 HA 掉没掉。*/
+    public static final String HEALTH_KEY = "HEALTH";
+    private static final String HEALTH_SERVICE = "ha-health";
+    private static final long HEALTH_MIN_GAP_MS = 60000L;
+    private static long sLastHealthAt;
+    private static boolean sLastHealthOk = true;
+
+    /**
+     * 只在「状态翻转」或「距上次写入满 60s」时落一条，成功轮询 1.5s 一次也不会刷屏。
+     * 写入对象是调用流水（跨进程可读），因为轮询跑在米家进程，界面在模块进程。
+     */
+    private static void noteHealth(Context ctx, boolean ok, String reason) {
+        long now = System.currentTimeMillis();
+        if (ok == sLastHealthOk && now - sLastHealthAt < HEALTH_MIN_GAP_MS) return;
+        sLastHealthOk = ok;
+        sLastHealthAt = now;
+        String out = ok ? "ok" : "fail " + sFailStreak + " " + (reason == null ? "" : reason);
+        recordHa(null == ctx ? ConfigRepository.context() : ctx, null, "", HEALTH_KEY, out, 0L, HEALTH_SERVICE);
+    }
+
     /**
      * v361：页面生命周期触发的「立即同步 HA」。与轮询不同，这个入口
      * <ol>
@@ -676,12 +696,16 @@ public final class HaBridge {
             if (code != 200) {
                 Log.w(TAG + " GET /api/states -> " + code);
                 String outcome = "HTTP " + code;
-                if (markHaFail(outcome)) recordHa(ctx, null, "", "GET /api/states", outcome, 0L);
+                if (markHaFail(outcome)) {
+                    recordHa(ctx, null, "", "GET /api/states", outcome, 0L);
+                    noteHealth(ctx, false, outcome);
+                }
                 return -1;
             }
             String body = readAll(conn.getInputStream());
             JSONArray states = new JSONArray(body);
             markHaOk(); // v414：成功一次即清零退避，HA 恢复后立刻回到常速
+            noteHealth(ctx, true, "");
             if (!sPollLogged) {
                 sPollLogged = true;
                 recordHa(ctx, null, "", "GET /api/states", "ok " + states.length() + " entities", 0L);
@@ -794,7 +818,10 @@ public final class HaBridge {
         } catch (Throwable t) {
             Log.e(TAG + " 拉取 HA 状态失败", t);
             String outcome = "异常 " + brief(t);
-            if (markHaFail(outcome)) recordHa(ctx, null, "", "GET /api/states", outcome, 0L);
+            if (markHaFail(outcome)) {
+                recordHa(ctx, null, "", "GET /api/states", outcome, 0L);
+                noteHealth(ctx, false, outcome);
+            }
             return -1;
         } finally {
             close(conn);
