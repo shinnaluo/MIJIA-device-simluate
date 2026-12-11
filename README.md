@@ -8,7 +8,7 @@
 
 一个 LSPosed 模块：把**任意米家认证型号**做成"假设备"塞进米家 App，让它在首页、房间、详情页、自动化、添加流程里表现成一台真设备——读数、开关、动作、扫描卡片、自动化能力全部由本地状态机和本地登记表应答，不联网、不改账号、不碰 token 校验。
 
-本 fork 在原版基础上加了六块能力：**HA 双向桥接**（假设备 ↔ Home Assistant 实体）、**小爱语音控制**（喊口令 → 下发 HA 或本地米家）、**真设备转发 / 夺舍**（操作假设备，命令落到米家账号里的真设备）、**门锁模拟**（无锁硬件也能走完添加密码 / 指纹 / 用户 / 开锁流程）、**红外抓码 → service call 命令**（hook 系统发射接口取真实波形）、**一键体检 + 诊断包**（把常见故障变成可自动跑的检查项）。当前版本 **v526**（`1.26.12111003-v526-release`）。
+本 fork 在原版基础上加了六块能力：**HA 双向桥接**（假设备 ↔ Home Assistant 实体）、**小爱语音控制**（喊口令 → 下发 HA 或本地米家）、**真设备转发 / 夺舍**（操作假设备，命令落到米家账号里的真设备）、**门锁模拟**（无锁硬件也能走完添加密码 / 指纹 / 用户 / 开锁流程）、**红外抓码 → service call 命令**（hook 系统发射接口取真实波形）、**一键体检 + 诊断包**（把常见故障变成可自动跑的检查项）。当前版本 **v527**（`1.26.12111008-v527-release`）。
 
 实测环境：小米手机（HyperOS / Android 17）+ 米家 **11.11.501**（此前 11.10.623、11.9.705 也验证过）。模块本身支持 Android 9.0（API 28）及以上。钩子全部按"形状指纹"定位而不是写死混淆类名，米家小版本升级大概率仍然有效。
 
@@ -249,6 +249,7 @@ adb shell run-as com.mijia.devicesim cat files/calllog.json
 
 | 版本 | 内容 |
 |---|---|
+| v527 | 清最后一批死物：删掉无入口的 VoiceRulesActivity 壳与从未读取的 voice.example.json，README 两处过期数字（模块表、单测 79→234）改正；历史 APK 清掉 836 MB |
 | v526 | 全局死代码清理：删 28 个无调用点的成员（旧备份接口、诊断接口、历史工具方法）、一个从未安装的 CACHE_BY hook、只写不读的偏好项和一条无用权限，净减 269 行；行为不变 |
 | v525 | 全面屏适配收尾整理：`EdgeToEdge` 去掉用不上的参数、内部方法收私有、顶栏查找合并成单一递归入口，注释改成当前做法；删掉 v521～v523 白色层留下的过期说明（视觉与 v524 一致） |
 | v524 | 底部改回透明：撤掉白色渐隐与白底，手势条那块直接露出窗口的液态渐变，和页面同一层底色；只保留按导航栏高度的让位与关闭系统对比遮罩 |
@@ -398,9 +399,9 @@ adb shell run-as com.mijia.devicesim cat files/calllog.json
 | `hook/` | HA 同步、卡片对账、门锁、BLE、RN、场景、列表注入等 hook 类 | 各运行时注入点 |
 | `voice/` | 口令匹配、别名、规则存储、延时任务等 7 个类 | 小爱语音控制 |
 | `provider/` | `ConfigProvider` 与多个 Blob（配置 / 状态 / 历史 / 诊断 / 家庭等） | 跨进程唯一落地点 |
-| `ui/` | `HealthCheck` / `HealthActivity` / `DebugActivity` / `VoiceRulesActivity` | 一键体检、诊断包、配置界面 |
+| `ui/` | `HealthCheck` / `HealthActivity` / `DebugActivity` / `VoiceRulesPage` | 一键体检、诊断包、配置界面 |
 | `docs/` `skill/` `HA_BRIDGE.md` | fork 手册、skill references、HA 字段表 | 使用与维护文档 |
-| `app/src/test/` | 79 例 JVM 单测（`bridge/` 17 / `fan/` 19 / `order/` 8 / `voice/` 35），测试必须放独立包，放 `logic/` 会让 CI 的 compileLogicTest 失败 | CI `testDebugUnitTest` 门禁 |
+| `app/src/test/` | 234 例 JVM 单测（`bridge/` 131 / `voice/` 40 / `core/` 23 / `order/` 21 / `fan/` 19），测试必须放独立包，放 `logic/` 会让 CI 的 compileLogicTest 失败 | CI `testDebugUnitTest` 门禁 |
 | `tools/` | `gen_catalog.mjs` / `gen_names.mjs`：生成 `assets` 里的设备目录与中文名表 | 设备库构建 |
 
 ### 上游同步节奏

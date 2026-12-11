@@ -1,5 +1,15 @@
 [
   {
+    "label": "v527",
+    "date": "2026-12-11",
+    "items": [
+      "删掉没有入口的 VoiceRulesActivity 壳：v482 把语音指令页并进主界面 tab 之后，注释里留的「体检页语音跳转」也早已不存在，这个 60 行的兼容壳整年没人拉起，连清单一起撤掉（页面本体 VoiceRulesPage 不动）",
+      "删掉从未被代码读取的 assets/voice.example.json：示例内容在看 README / USAGE 的说明里已经有了，APK 里少一份死数据",
+      "README 两处过期数字修正：模块表的 VoiceRulesActivity 改成 VoiceRulesPage；「79 例 JVM 单测」改成当前 234 例，并补上分包明细",
+      "顺手清 836 MB 历史产物：build/debug 与 build/release 里 85 个 v427～v525 的旧 APK，只留 v526 之后的包。界面行为零变化"
+    ]
+  },
+  {
     "label": "v526",
     "date": "2026-12-11",
     "items": [
