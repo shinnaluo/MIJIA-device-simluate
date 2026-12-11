@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  v521：首页窗口背景 = 原来的液态底 + 屏幕最下面一段淡白渐隐。
+  底部浮条（液态玻璃条）离屏幕底还有 8dp + 手势条那么高的一段色带，白玻璃压在雾蓝上，
+  交界是一道硬边；在背景最底部铺一层从透明到半白的竖渐变，玻璃条底边就化进背景里，
+  手势条（小白条）底下也不再是一块颜色不同的带子。
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <item android:drawable="@drawable/bg_liquid" />
+
+    <!-- angle=90：startColor 在最底下 -->
+    <item
+        android:gravity="bottom"
+        android:height="72dp">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="90"
+                android:centerColor="#8CFFFFFF"
+                android:endColor="#00FFFFFF"
+                android:startColor="#CCFFFFFF" />
+        </shape>
+    </item>
+</layer-list>

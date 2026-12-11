@@ -213,6 +213,8 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         shell.addView(swipe, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         shell.addView(dock, dockLp);
+        // v521：窗口背景底部加一段淡白渐隐，浮条底边和手势条那条色带不再有硬分界
+        getWindow().setBackgroundDrawableResource(R.drawable.bg_liquid_bottom_fade);
         setContentView(shell);
         EdgeToEdge.apply(this);
 
