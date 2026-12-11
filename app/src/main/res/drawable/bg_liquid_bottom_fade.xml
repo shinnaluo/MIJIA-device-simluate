@@ -1,26 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  v521 起：首页窗口背景 = 原来的液态底 + 屏幕最下面一段柔和的白。
-  底部浮条（液态玻璃条）离屏幕底还有 8dp + 手势条那么高的一段色带，白玻璃压在雾蓝上，
-  交界是一道硬边。这里把白色的峰值放在这段空白里，让玻璃条底边和背景同色：
-  · 屏幕最底：半透白（约 62%），小白条还看得见；
-  · 往上到 55dp：几乎全白，和玻璃条底边对齐，硬边消失；
-  · 55 到 110dp：快速退回透明，被玻璃条自己盖住。
+  v523：屏幕最下面那段做成近纯白，彻底盖掉白玻璃条底边的硬分界。
+  底部浮条是 97% 白的液态玻璃，底边压在雾蓝背景上时是一道十几级的硬边；
+  之前用「峰值渐变」只能把它压到 3～5 级，还是看得出来。这里改成：
+  · 屏幕最底到 65dp：一片 97% 的白（和玻璃条底边几乎同色，条底彻底化掉，
+    同时这一层把系统在导航栏后面可能刷的任何底色一并盖住）；
+  · 65dp 往上到 130dp：退回透明，这段被玻璃条自己盖着，只在两侧 14dp 边距露一点点。
 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
 
     <item android:drawable="@drawable/bg_liquid" />
 
-    <!-- angle=90：startColor 在最底下，centerColor 落在 55dp 处 -->
+    <!-- angle=90：startColor 在最底下，centerColor 落在 65dp 处 -->
     <item
         android:gravity="bottom"
-        android:height="110dp">
+        android:height="130dp">
         <shape android:shape="rectangle">
             <gradient
                 android:angle="90"
-                android:centerColor="#FCFFFFFF"
+                android:centerColor="#F7FFFFFF"
                 android:endColor="#00FFFFFF"
-                android:startColor="#9EFFFFFF" />
+                android:startColor="#F7FFFFFF" />
         </shape>
     </item>
 </layer-list>
