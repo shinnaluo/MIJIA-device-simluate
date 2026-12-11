@@ -311,10 +311,9 @@ public class IrShellCommandActivity extends AppCompatActivity {
             Toasts.show(this, "列表本来就是空的");
             return;
         }
-        new AlertDialog.Builder(this)
-                .setTitle("清空抓码列表")
-                .setMessage("会把已经抓到的 " + caps.size() + " 段波形全部删掉，删了只能回万能遥控重新按。")
-                .setPositiveButton("清空", (d, w) -> {
+        Ui.confirm(this, "清空抓码列表",
+                "会把已经抓到的 " + caps.size() + " 段波形全部删掉，删了只能回万能遥控重新按。",
+                "清空", () -> {
                     new Thread(() -> {
                         ConfigChannel.providerPut(getApplicationContext(),
                                 Consts.CALL_CLEAR_IRCAP, null, null);
@@ -323,9 +322,7 @@ public class IrShellCommandActivity extends AppCompatActivity {
                             refresh();
                         });
                     }, "ir-cap-clear").start();
-                })
-                .setNegativeButton(R.string.action_cancel, null)
-                .show();
+                });
     }
 
     /* ---------- 小工具 ---------- */

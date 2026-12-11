@@ -1235,27 +1235,43 @@ public final class HaBridge {
         execute(new Runnable() {
             @Override
             public void run() {
-                HttpURLConnection conn = null;
                 long t0 = System.currentTimeMillis();
                 String outcome = "未执行";
-                try {
-                    conn = open("POST", path, payload.toString());
-                    int code = conn.getResponseCode();
-                    outcome = "HTTP " + code;
-                    if (code >= 200 && code < 300) {
-                        Log.v(TAG + " HA 命令已下发 " + path + " " + payload);
-                        sLastPoll = 0L;
-                        doPoll(ctx, "cmd", false);
-                    } else {
-                        Log.w(TAG + " HA 命令失败 " + path + " -> " + code);
+                // 写命令最多试两次：网络抖动、HA 正在重启这类瞬时失败重试一次就够，
+                // 4xx（令牌/服务名错）重试也没意义，直接记账。每次失败都写流水，
+                // 诊断里能看到 "HTTP 502 (重试 1)" 这样的痕迹。
+                for (int attempt = 0; attempt < 2; attempt++) {
+                    HttpURLConnection conn = null;
+                    boolean retryable;
+                    try {
+                        conn = open("POST", path, payload.toString());
+                        int code = conn.getResponseCode();
+                        outcome = "HTTP " + code;
+                        if (code >= 200 && code < 300) {
+                            Log.v(TAG + " HA 命令已下发 " + path + " " + payload);
+                            sLastPoll = 0L;
+                            doPoll(ctx, "cmd", false);
+                            retryable = false;
+                        } else {
+                            Log.w(TAG + " HA 命令失败 " + path + " -> " + code);
+                            retryable = code >= 500;
+                        }
+                    } catch (Throwable t) {
+                        outcome = "异常 " + brief(t);
+                        Log.e(TAG + " HA 命令异常 " + path, t);
+                        retryable = true;
+                    } finally {
+                        close(conn);
+                        // 诊断里显示实际请求路径，下次导出一眼能看出拼对了没
+                        recordHa(ctx, did, model, key,
+                                attempt == 0 ? outcome : outcome + "（重试后）",
+                                System.currentTimeMillis() - t0, path);
                     }
-                } catch (Throwable t) {
-                    outcome = "异常 " + brief(t);
-                    Log.e(TAG + " HA 命令异常 " + path, t);
-                } finally {
-                    close(conn);
-                    // 诊断里显示实际请求路径，下次导出一眼能看出拼对了没
-                    recordHa(ctx, did, model, key, outcome, System.currentTimeMillis() - t0, path);
+                    if (!retryable || attempt == 1) break;
+                    try {
+                        Thread.sleep(400L);
+                    } catch (InterruptedException ignored) {
+                    }
                 }
             }
         });

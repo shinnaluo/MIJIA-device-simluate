@@ -2010,12 +2010,11 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
             msg.append("\n\n注意：这是本次全部导入的第 ").append(seq)
                     .append(" 份指令表，导入后会把前一份整表覆盖掉。");
         }
-        new androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle(seq > 1 ? "导入指令表（第 " + seq + " 份，会覆盖前一份）" : "导入指令表")
-                .setMessage(msg.toString())
-                .setPositiveButton("覆盖导入", (d, w) -> doImportVoice(json, after))
-                .setNegativeButton(android.R.string.cancel, (d, w) -> abortImportQueue())
-                .show();
+        Ui.confirm(host,
+                seq > 1 ? "导入指令表（第 " + seq + " 份，会覆盖前一份）" : "导入指令表",
+                msg.toString(), "覆盖导入",
+                () -> doImportVoice(json, after),
+                this::abortImportQueue);
     }
 
     private void doImportVoice(final String json, final Runnable after) {

@@ -191,7 +191,7 @@ public class DebugActivity extends AppCompatActivity {
     private View stateRow(SimDevice d, MiotSpec.Prop p, String key, Object value) {
         TextView tv = new TextView(this);
         tv.setTextSize(13f);
-        tv.setPadding(12, 8, 12, 8);
+        tv.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
         String label = p == null ? key : (p.name() + "  " + key);
         tv.setText(label + "  =  " + PropRows.display(p, value));
         tv.setOnClickListener(v -> editValue(d, p, key, value));
@@ -202,7 +202,7 @@ public class DebugActivity extends AppCompatActivity {
         MiotSpec spec = p == null ? null : SpecRepository.forModel(this, d.model);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(40, 20, 40, 0);
+        box.setPadding(Ui.dp(this, 20), Ui.dp(this, 10), Ui.dp(this, 20), 0);
 
         final Object[] picked = {current};
         final android.widget.EditText freeInput;
@@ -289,14 +289,12 @@ public class DebugActivity extends AppCompatActivity {
         renderCalls();
     }
 
-    /* ---------- 导出：v364 起统一走一键体检的「导出诊断包」 ---------- */
-
     /* ---------- 小工具 ---------- */
 
     private TextView textRow(String text, Integer color) {
         TextView tv = new TextView(this);
         tv.setTextSize(14f);
-        tv.setPadding(12, 12, 12, 2);
+        tv.setPadding(Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 2));
         tv.setText(text);
         if (color != null) tv.setTextColor(color);
         return tv;

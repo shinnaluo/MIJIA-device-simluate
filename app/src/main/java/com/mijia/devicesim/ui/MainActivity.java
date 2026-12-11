@@ -890,9 +890,9 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     }
 
     private void confirmDelete(SimDevice d) {
-        new AlertDialog.Builder(this)
-                .setMessage(getString(R.string.confirm_delete_title) + "\n" + d.name + " / " + d.did)
-                .setPositiveButton(R.string.action_delete, (x, y) -> {
+        Ui.confirm(this, null,
+                getString(R.string.confirm_delete_title) + "\n" + d.name + " / " + d.did,
+                getString(R.string.action_delete), () -> {
                     cfg.devices.remove(d);
                     if (d.did != null && d.did.equals(pendingBlankDid)) pendingBlankDid = null;
                     persist();
@@ -903,9 +903,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                     VoiceRuleStore.removeForDevice(this, d.did, d.name);
                     // 官方删除语义：删除 = 云端解绑，引用这台设备的自动化会失效（本地场景列表里也会消失）
                     toast(getString(R.string.msg_deleted) + "\n关联自动化会失效（官方删除语义）");
-                })
-                .setNegativeButton(R.string.action_cancel, null)
-                .show();
+                });
     }
 
     private void showRowMenu(SimDevice d) {
@@ -1221,11 +1219,10 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     }
 
     private void confirmRestore(final java.io.File file, int now) {
-        new AlertDialog.Builder(this)
-                .setTitle("恢复这版配置")
-                .setMessage("恢复会用那份整体替换当前 " + now + " 台设备（房间、开关、别名之外的映射都按旧版），"
-                        + "当前这版会先被存成新的上一版，需要时还能再恢复回来。")
-                .setPositiveButton("恢复", (d, w) -> {
+        Ui.confirm(this, "恢复这版配置",
+                "恢复会用那份整体替换当前 " + now + " 台设备（房间、开关、别名之外的映射都按旧版），"
+                        + "当前这版会先被存成新的上一版，需要时还能再恢复回来。",
+                "恢复", () -> {
                     int n = com.mijia.devicesim.core.ConfigRepository.restoreBackupFile(this, file);
                     if (n < 0) {
                         toast("恢复失败：读不到备份或配置通道不可用");
@@ -1233,9 +1230,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                     }
                     loadAndRefresh();
                     restartAfterEdit("已恢复上一版（" + n + " 台）");
-                })
-                .setNegativeButton(R.string.action_cancel, null)
-                .show();
+                });
     }
 
     /* ---------- 重启 ---------- */
@@ -2127,9 +2122,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                         toast("保存失败，房间没有改（检查存储权限）");
                     }
                     exitSelection();
-                })
-                .setNegativeButton(R.string.action_cancel, null)
-                .show();
+                });
     }
 
     private void batchEnable(boolean on) {
@@ -2266,12 +2259,11 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         }
         if (list.size() > show) names.append(" 等 ").append(list.size()).append(" 台");
         final BatchUndo undo = new BatchUndo("批量删除 " + list.size() + " 台");
-        new AlertDialog.Builder(this)
-                .setTitle("删除 " + list.size() + " 台设备")
-                .setMessage("将删除：" + names + "\n\n"
+        Ui.confirm(this, "删除 " + list.size() + " 台设备",
+                "将删除：" + names + "\n\n"
                         + "删掉的只是模块里的模拟设备配置，米家那边重启后会跟着消失。"
-                        + "删错了可以点「撤销」，也可以到底部「更多」→「恢复上一版配置」。")
-                .setPositiveButton("删除", (d, w) -> {
+                        + "删错了可以点「撤销」，也可以到底部「更多」→「恢复上一版配置」。",
+                "删除", () -> {
                     for (SimDevice dev : list) {
                         int idx = cfg.devices.indexOf(dev);
                         if (idx < 0) continue;
@@ -2296,9 +2288,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                         toast("保存失败，设备没有删（配置通道不可用）");
                     }
                     exitSelection();
-                })
-                .setNegativeButton(R.string.action_cancel, null)
-                .show();
+                });
     }
 
     /** 记一步可撤销操作；超过 {@link #UNDO_DEPTH} 步就把最早的那步丢掉。*/

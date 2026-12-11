@@ -49,6 +49,36 @@ public final class Ui {
         c.setLayoutParams(lp2);
         return c;
     }
+    /**
+     * 破坏性操作的确认框（v530 收口）。
+     *
+     * <p>删设备、清空抓码、整表覆盖导入这类「一步点错就丢数据」的动作，以前各处手写
+     * {@code AlertDialog.Builder}：有的只放一个正按钮、有的把「取消」放右边、有的忘了
+     * 加负按钮，样式和语义都靠各人记。统一到这里：取消在左、动作在右、点外面不关闭。
+     * 普通的选择/输入框不收，调用点太多且样式本来就各异。
+     */
+    public static void confirm(android.app.Activity act, CharSequence title, CharSequence msg,
+                              CharSequence okText, Runnable onOk) {
+        confirm(act, title, msg, okText, onOk, null);
+    }
+
+    /** 同上，另带「取消/关闭」时的回调（比如中断导入队列）。 */
+    public static void confirm(android.app.Activity act, CharSequence title, CharSequence msg,
+                              CharSequence okText, Runnable onOk, Runnable onCancel) {
+        androidx.appcompat.app.AlertDialog.Builder b =
+                new androidx.appcompat.app.AlertDialog.Builder(act);
+        if (title != null && title.length() > 0) b.setTitle(title);
+        b.setMessage(msg)
+                .setPositiveButton(okText, (d, w) -> {
+                    if (onOk != null) onOk.run();
+                })
+                .setNegativeButton(android.R.string.cancel, (d, w) -> {
+                    if (onCancel != null) onCancel.run();
+                })
+                .setCancelable(true);
+        b.show();
+    }
+
     /** 统一的小标题/说明文字工厂：字号（sp）、是否加粗、颜色。*/
     public static android.widget.TextView text(Context ctx, String s, int sp, boolean bold, int color) {
         android.widget.TextView tv = new android.widget.TextView(ctx);
