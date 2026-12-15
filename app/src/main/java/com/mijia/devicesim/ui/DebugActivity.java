@@ -192,7 +192,7 @@ public class DebugActivity extends SimActivity {
     private View stateRow(SimDevice d, MiotSpec.Prop p, String key, Object value) {
         TextView tv = new TextView(this);
         Ui.textSize(tv, 13f);
-        tv.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
+        tv.setPadding(Ui.dp(this, Ui.SPACE_XL), Ui.dp(this, Ui.SPACE_M), Ui.dp(this, Ui.SPACE_XL), Ui.dp(this, Ui.SPACE_M));
         String label = p == null ? key : (p.name() + "  " + key);
         tv.setText(label + "  =  " + PropRows.display(p, value));
         tv.setOnClickListener(v -> editValue(d, p, key, value));
@@ -203,7 +203,7 @@ public class DebugActivity extends SimActivity {
         MiotSpec spec = p == null ? null : SpecRepository.forModel(this, d.model);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(Ui.dp(this, 20), Ui.dp(this, 10), Ui.dp(this, 20), 0);
+        box.setPadding(Ui.dp(this, 20), Ui.dp(this, Ui.SPACE_L), Ui.dp(this, 20), 0);
 
         final Object[] picked = {current};
         final android.widget.EditText freeInput;
@@ -282,7 +282,7 @@ public class DebugActivity extends SimActivity {
     private TextView textRow(String text, Integer color) {
         TextView tv = new TextView(this);
         Ui.textSize(tv, 14f);
-        tv.setPadding(Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 2));
+        tv.setPadding(Ui.dp(this, Ui.SPACE_XL), Ui.dp(this, Ui.SPACE_XL), Ui.dp(this, Ui.SPACE_XL), Ui.dp(this, Ui.SPACE_XS));
         tv.setText(text);
         if (color != null) tv.setTextColor(color);
         return tv;

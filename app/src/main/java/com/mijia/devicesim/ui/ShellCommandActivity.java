@@ -51,7 +51,7 @@ import java.util.Locale;
  * 这里按 spec 列出可选项，生成的东西拿起来就能跑。发送按钮走的是和脚本同一条 Provider 通道，
  * 顺手用 op=wait 把回执捞回来，方便当场确认。
  */
-public class ShellCommandActivity extends SimActivity {
+public class ShellCommandActivity extends CommandPage {
 
     private static final Charset UTF8 = Charset.forName("UTF-8");
     private static final String URI_BASE = "content://" + Consts.PROVIDER_AUTHORITY;
@@ -145,7 +145,6 @@ public class ShellCommandActivity extends SimActivity {
     private final List<Dev> devices = new ArrayList<>();
     private final List<Fn> fns = new ArrayList<>();
     /** 程序化回填时会触发监听器，用这个标记避免自己打自己。*/
-    private boolean filling;
     /** v463：正在在线取 spec 的型号（同一会话里同一型号只打一次网络）。*/
     private final java.util.Set<String> fetching = new java.util.HashSet<>();
     /** v463：取过但失败/官方库没有的型号，避免每次选中都重扫 7MB 清单。*/
@@ -537,7 +536,7 @@ public class ShellCommandActivity extends SimActivity {
     /* ---------- 按钮 ---------- */
 
     private void copy(String text, String what) {
-        UiKit.copy(this, text, "还没有生成内容", "mijia-sim-command", "已复制" + what);
+        copyCommand(text, "还没有生成内容", "mijia-sim-command", "已复制" + what);
     }
 
     /** 走和脚本同一条通道：先 control 拿 seq，再 op=wait 等执行回执。*/
@@ -581,10 +580,6 @@ public class ShellCommandActivity extends SimActivity {
     }
 
     /* ---------- 小工具 ---------- */
-
-    private ArrayAdapter<Object> adapter(Object... items) {
-        return UiKit.spinnerAdapter(this, items);
-    }
 
     /** 执行模式专用：收起只显示短标签，展开每项下面多一行灰字说明。*/
     private ArrayAdapter<ModeOpt> modeAdapter() {

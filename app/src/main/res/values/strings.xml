@@ -323,10 +323,14 @@
     <string name="action_fill_used_specs">补全已用型号 spec</string>
     <string name="msg_fill_specs_none">当前设备的型号 spec 都在本地，不用补</string>
     <string name="action_reset_short">重置状态</string>
-    <string name="title_tab_devices">模拟设备</string>
-    <string name="title_tab_library">型号库</string>
-    <string name="title_tab_voice">语音指令表</string>
-    <string name="title_tab_more">更多</string>
+
+    <!-- v559：布局里剩下的 hint 与一句说明也收进资源（原先 5 个 hint + 1 句 text 写死在 XML） -->
+    <string name="hint_search_devices">搜设备名 / 房间 / 型号 / DID</string>
+    <string name="hint_shell_did">DID（跟着上面选设备自动填）</string>
+    <string name="hint_shell_key">KEY（跟着上面选功能自动填）</string>
+    <string name="hint_shell_value">功能值（toggle/reset 不用填）</string>
+    <string name="hint_shell_args">args（动作入参 JSON 数组，可空）</string>
+    <string name="msg_switches_note">改动点「保存」后生效；探针类开关要重启米家</string>
 
     <!-- v558：布局里的硬编码文案收进资源，跟 Java 侧共用一个来源 -->
     <string name="glyph_unchecked">○</string>

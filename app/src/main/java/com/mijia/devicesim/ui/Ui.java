@@ -124,6 +124,20 @@ public final class Ui {
     }
 
     /**
+     * v559：常用微间距（dp）。
+     *
+     * <p>代码里拼视图时 {@code Ui.dp(this, Ui.SPACE_S)} / {@code 6} / {@code 10} 这类数字散在
+     * 两百多处，改一次整体松紧就得全局搜数字，也看不出哪几个是同一档。这里把 6 档
+     * 定死：与 {@code res/values/dimens.xml} 的 space_* 同值，两边对得上。</p>
+     */
+    public static final int SPACE_XS = 2;
+    public static final int SPACE_S = 4;
+    public static final int SPACE_SM = 6;
+    public static final int SPACE_M = 8;
+    public static final int SPACE_L = 10;
+    public static final int SPACE_XL = 12;
+
+    /**
      * 药丸按钮（v532 收口）。
      *
      * <p>XML 侧由 {@code @style/Widget.MijiaSim.Button.Pill} 定义：13sp、最小高 44dp、

@@ -277,8 +277,8 @@ public class DeviceDetailActivity extends SimActivity {
         if (danger) btn.setTextColor(Ui.ERR_COLOR);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 0, Ui.dp(this, Ui.H_CONTROL), 1f);
-        lp.setMarginStart(Ui.dp(this, 4));
-        lp.setMarginEnd(Ui.dp(this, 4));
+        lp.setMarginStart(Ui.dp(this, Ui.SPACE_S));
+        lp.setMarginEnd(Ui.dp(this, Ui.SPACE_S));
         btn.setLayoutParams(lp);
         btn.setOnClickListener(v -> task.run());
         b.detailActions.addView(btn);
@@ -370,7 +370,7 @@ public class DeviceDetailActivity extends SimActivity {
             b.statusProps.removeAllViews();
             b.statusPropToggle.setText(getString(R.string.detail_props_open, 0));
             TextView tv = Ui.text(this, getString(R.string.detail_no_spec), 12, false, Ui.muted(this));
-            tv.setPadding(0, Ui.dp(this, 6), 0, 0);
+            tv.setPadding(0, Ui.dp(this, Ui.SPACE_SM), 0, 0);
             b.statusProps.addView(tv);
             return;
         }

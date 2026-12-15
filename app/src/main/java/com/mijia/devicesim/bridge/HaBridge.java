@@ -341,6 +341,13 @@ public final class HaBridge {
     private static volatile String sBaseUrl;
     private static volatile String sToken;
     private static volatile long sPollMs = 1500L;
+    /** 引用实体不超过这个数就逐个取，超过退回全量拉取。*/
+    private static final int FOCUS_MAX_ENTITIES = 40;
+    /** 上一轮没有任何设备在读 HA（空轮）：把间隔拉到 IDLE_GAP_MS，别再空打。*/
+    private static volatile boolean sPollIdle;
+    private static final long IDLE_GAP_MS = 60000L;
+    /** 息屏时的轮询上限：屏幕黑着没人看，没必要维持 1.5 秒。*/
+    private static final long SCREEN_OFF_GAP_MS = 10000L;
     /** 配置指纹：app 配置优先，没配时才看 ha.json；变了才重载。*/
     private static volatile String sConfigSig = "";
     private static volatile long sLastPoll;
@@ -473,11 +480,27 @@ public final class HaBridge {
      * 成功一次即清零恢复常速；manual 入口（refreshNow）不查这个，仍可立即同步。
      */
     private static long effectivePollGap() {
-        if (sFailStreak <= 0) return sPollMs;
+        long base = sPollMs;
+        if (sPollIdle) base = Math.max(base, IDLE_GAP_MS);
+        if (base <= SCREEN_OFF_GAP_MS && isScreenOff()) base = SCREEN_OFF_GAP_MS;
+        if (sFailStreak <= 0) return base;
         long[] steps = {3000L, 10000L, 30000L, 60000L};
         int i = sFailStreak - 1;
         if (i >= steps.length) i = steps.length - 1;
-        return Math.max(sPollMs, steps[i]);
+        return Math.max(base, steps[i]);
+    }
+
+    /** 屏幕是否亮着。轮询跑在米家进程里，这里只读电源状态，不需要任何权限。*/
+    private static boolean isScreenOff() {
+        try {
+            Context c = ConfigRepository.context();
+            if (c == null) return false;
+            android.os.PowerManager pm =
+                    (android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE);
+            return pm != null && !pm.isInteractive();
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     /** 失败计数 +1；返回 true = 失败摘要变化（调用方此时才记一条流水，同错不刷屏）。*/
@@ -691,35 +714,25 @@ public final class HaBridge {
     /* ---------- HA -> Mi Home ---------- */
 
     private static int pollNow(Context ctx, String reason) {
-        HttpURLConnection conn = null;
+        SimConfig cfg = ConfigRepository.current();
+        java.util.Set<String> want = wantedEntities(cfg);
+        sPollIdle = want.isEmpty();
+        if (sPollIdle) {
+            // v559：没有任何「启用 + HA 开关打开」的设备在读 HA，就没必要每 1.5 秒
+            // 把 HA 的整份 states 拉回来解析一遍（几百个实体、几百 KB，HA 侧日志也跟着刷）。
+            markHaOk();
+            return 0;
+        }
+        final boolean focus = want.size() <= FOCUS_MAX_ENTITIES;
         try {
-            conn = open("GET", "/api/states", null);
-            int code = conn.getResponseCode();
-            if (code != 200) {
-                Log.w(TAG + " GET /api/states -> " + code);
-                String outcome = "HTTP " + code;
-                if (markHaFail(outcome)) {
-                    recordHa(ctx, null, "", "GET /api/states", outcome, 0L);
-                    noteHealth(ctx, false, outcome);
-                }
-                return -1;
-            }
-            String body = readAll(conn.getInputStream());
-            JSONArray states = new JSONArray(body);
+            java.util.Map<String, JSONObject> byId = focus ? fetchFocus(want) : fetchAll();
             markHaOk(); // v414：成功一次即清零退避，HA 恢复后立刻回到常速
             noteHealth(ctx, true, "");
             if (!sPollLogged) {
                 sPollLogged = true;
-                recordHa(ctx, null, "", "GET /api/states", "ok " + states.length() + " entities", 0L);
+                recordHa(ctx, null, "", "GET /api/states",
+                        "ok " + byId.size() + " entities" + (focus ? "（只取映射用到的）" : ""), 0L);
             }
-            java.util.Map<String, JSONObject> byId = new java.util.HashMap<>();
-            for (int i = 0; i < states.length(); i++) {
-                JSONObject one = states.optJSONObject(i);
-                if (one == null) continue;
-                String eid = one.optString("entity_id", "");
-                if (!eid.isEmpty()) byId.put(eid, one);
-            }
-            SimConfig cfg = ConfigRepository.current();
             int changed = 0;
             java.util.Set<String> changedDids = new java.util.HashSet<>();
             for (SimDevice dev : cfg.enabledDevices()) {
@@ -825,8 +838,79 @@ public final class HaBridge {
                 noteHealth(ctx, false, outcome);
             }
             return -1;
+        }
+    }
+
+    /**
+     * v559：这次轮询真正需要哪些实体。
+     *
+     * <p>以前是「配置了 HA 地址就每 1.5 秒拉 /api/states 全量」，一台 HA 有几百个实体时，
+     * 一次就是几百 KB，回写只用得上其中几个。这里先把「启用 + 设备级 HA 开关打开」的设备
+     * 引用到的实体收成一个集合，数量少就逐个按实体取，多才退回全量。</p>
+     */
+    private static java.util.Set<String> wantedEntities(SimConfig cfg) {
+        java.util.Set<String> out = new java.util.LinkedHashSet<String>();
+        if (cfg == null) return out;
+        for (SimDevice dev : cfg.enabledDevices()) {
+            if (!isDeviceSwitchOn(dev)) continue;
+            java.util.List<Rule> rules = rulesOf(dev);
+            for (Rule r : rules) {
+                if (!r.read || !r.actionService.isEmpty()) continue;   // 纯动作规则不读状态
+                if (r.entity != null && !r.entity.isEmpty()) out.add(r.entity);
+                if (!r.caseMap.isEmpty()) {
+                    for (Case c : casesOf(r.caseMap)) {
+                        if (c.entity != null && !c.entity.isEmpty()) out.add(c.entity);
+                    }
+                }
+            }
+            if (rules.isEmpty() && dev.extra != null) {
+                String eid = dev.extra.get(K_ENTITY);
+                if (eid != null && !eid.trim().isEmpty()) out.add(eid.trim());
+            }
+        }
+        return out;
+    }
+
+    /** 只取映射用到的实体：N 个小请求，响应体通常几百字节。*/
+    private static java.util.Map<String, JSONObject> fetchFocus(java.util.Set<String> entities) throws Exception {
+        java.util.Map<String, JSONObject> byId = new java.util.HashMap<String, JSONObject>();
+        for (String eid : entities) {
+            HttpURLConnection c = null;
+            try {
+                c = open("GET", "/api/states/" + eid, null);
+                int code = c.getResponseCode();
+                if (code != 200) {
+                    // 实体被改名/删掉是常见情况：记一次就够，别让整轮轮询失败
+                    if (c.getErrorStream() != null) readAll(c.getErrorStream());
+                    Log.w(TAG + " GET /api/states/" + eid + " -> " + code);
+                    continue;
+                }
+                byId.put(eid, new JSONObject(readAll(c.getInputStream())));
+            } finally {
+                // 读干净后不 disconnect，让连接回到池子里复用（断开才是真的每次重建 TCP）
+                if (c != null && byId.get(eid) == null) HaHttp.close(c);
+            }
+        }
+        return byId;
+    }
+
+    /** 全量兜底：映射引用到的实体多到逐个取不划算时用。*/
+    private static java.util.Map<String, JSONObject> fetchAll() throws Exception {
+        HttpURLConnection c = open("GET", "/api/states", null);
+        try {
+            int code = c.getResponseCode();
+            if (code != 200) throw new java.io.IOException("HTTP " + code);
+            JSONArray states = new JSONArray(readAll(c.getInputStream()));
+            java.util.Map<String, JSONObject> byId = new java.util.HashMap<String, JSONObject>();
+            for (int i = 0; i < states.length(); i++) {
+                JSONObject one = states.optJSONObject(i);
+                if (one == null) continue;
+                String eid = one.optString("entity_id", "");
+                if (!eid.isEmpty()) byId.put(eid, one);
+            }
+            return byId;
         } finally {
-            close(conn);
+            HaHttp.close(c);
         }
     }
 

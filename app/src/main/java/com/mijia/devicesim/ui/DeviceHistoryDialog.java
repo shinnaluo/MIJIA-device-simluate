@@ -69,7 +69,7 @@ public final class DeviceHistoryDialog {
         subtitle.setVisibility(View.VISIBLE);
         LinearLayout box = shell.findViewById(R.id.settings_content);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(0, Ui.dp(act, 4), 0, 0);
+        box.setPadding(0, Ui.dp(act, Ui.SPACE_S), 0, 0);
 
         Spinner spinner = new Spinner(act);
         spinner.setAdapter(UiKit.spinnerAdapter(act, (Object[]) choices));
@@ -77,14 +77,14 @@ public final class DeviceHistoryDialog {
                 LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(act, controlHeight())));
 
         TextView summary = Ui.text(act, "", 11, false, Ui.muted(act));
-        summary.setPadding(Ui.dp(act, 4), Ui.dp(act, 8), Ui.dp(act, 4), 0);
+        summary.setPadding(Ui.dp(act, Ui.SPACE_S), Ui.dp(act, Ui.SPACE_M), Ui.dp(act, Ui.SPACE_S), 0);
         box.addView(summary);
 
         SparkView chart = new SparkView(act);
         chart.setVisibility(View.GONE);
         LinearLayout.LayoutParams chartLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(act, 110));
-        chartLp.topMargin = Ui.dp(act, 6);
+        chartLp.topMargin = Ui.dp(act, Ui.SPACE_SM);
         box.addView(chart, chartLp);
         TextView chartHint = Ui.text(act, "", 11, false, Ui.muted(act));
         chartHint.setVisibility(View.GONE);
@@ -113,7 +113,7 @@ public final class DeviceHistoryDialog {
                 TextView row = Ui.text(act,
                         TimeFmt.shortSec(e.time) + "   " + key + " = " + value,
                         12, false, Ui.ink(act));
-                row.setPadding(Ui.dp(act, 6), Ui.dp(act, 7), Ui.dp(act, 6), Ui.dp(act, 7));
+                row.setPadding(Ui.dp(act, Ui.SPACE_SM), Ui.dp(act, 7), Ui.dp(act, Ui.SPACE_SM), Ui.dp(act, 7));
                 row.setBackgroundResource(R.drawable.bg_pill_ripple);
                 row.setOnClickListener(v -> UiKit.copy(act, key + "=" + value,
                         "这条没有值", "属性历史", "已复制 " + key));

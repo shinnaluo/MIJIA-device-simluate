@@ -189,7 +189,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         intro.setLineSpacing(Ui.dp(host, 3), 1f);
         LinearLayout.LayoutParams introLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        introLp.bottomMargin = Ui.dp(host, 10);
+        introLp.bottomMargin = Ui.dp(host, Ui.SPACE_L);
         intro.setLayoutParams(introLp);
         mList.addView(intro);
 
@@ -220,7 +220,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         bar.addView(btnGen, weight(1f));
         LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        barLp.bottomMargin = Ui.dp(host, 10);
+        barLp.bottomMargin = Ui.dp(host, Ui.SPACE_L);
         bar.setLayoutParams(barLp);
         mList.addView(bar);
 
@@ -242,7 +242,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         ioBar.addView(btnRollback, weight(1f));
         LinearLayout.LayoutParams ioLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        ioLp.bottomMargin = Ui.dp(host, 10);
+        ioLp.bottomMargin = Ui.dp(host, Ui.SPACE_L);
         ioBar.setLayoutParams(ioLp);
         mList.addView(ioBar);
     }
@@ -299,7 +299,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
                     "开始补齐", () -> regenerate(true)));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(host, 40));
-            lp.topMargin = Ui.dp(host, 8);
+            lp.topMargin = Ui.dp(host, Ui.SPACE_M);
             statusBody.addView(fix, lp);
             // 有缺口就默认展开，别把「该补了」藏在折叠卡里
             if (!mStatusExpanded) {
@@ -327,7 +327,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         });
         diag.addView(diagToggle);
         mDiagText = text("", 14, false, C_TEXT);
-        mDiagText.setLineSpacing(Ui.dp(host, 2), 1.15f);
+        mDiagText.setLineSpacing(Ui.dp(host, Ui.SPACE_XS), 1.15f);
         diag.addView(mDiagText);
         mList.addView(diag);
         fillDiagnosis(mDiagText);
@@ -363,7 +363,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
                 + "合并为 " + (groups.size() + others.size()) + " 张卡）"));
         TextView cmpHint = text("按设备表顺序。改说法用上面的「默认指令」或「设备别名」；模糊匹配兜同音错字和倒装。",
                 12, false, C_SUB);
-        cmpHint.setPadding(0, 0, 0, Ui.dp(host, 8));
+        cmpHint.setPadding(0, 0, 0, Ui.dp(host, Ui.SPACE_M));
         mList.addView(cmpHint);
 
         // v428：口令上百条时翻找很累。搜索只切卡片可见性，不重建列表，
@@ -373,7 +373,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         mSearch.box.setText(mFilter);
         LinearLayout.LayoutParams searchLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        searchLp.bottomMargin = Ui.dp(host, 8);
+        searchLp.bottomMargin = Ui.dp(host, Ui.SPACE_M);
         mSearch.row.setLayoutParams(searchLp);
         mList.addView(mSearch.row);
         mSearch.box.addTextChangedListener(new android.text.TextWatcher() {
@@ -525,7 +525,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         c.addView(head);
 
         TextView hint = text("只改「喊什么」，服务、实体、参数原样保留；改动可在「回退到备份」撤销。", 12, false, C_SUB);
-        hint.setPadding(0, Ui.dp(host, 6), 0, Ui.dp(host, 4));
+        hint.setPadding(0, Ui.dp(host, Ui.SPACE_SM), 0, Ui.dp(host, Ui.SPACE_S));
         c.addView(hint);
 
         final LinearLayout body = new LinearLayout(this);
@@ -611,7 +611,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
     private LinearLayout maintRow(final VoiceRuleStore.Rule r) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.VERTICAL);
-        row.setPadding(0, Ui.dp(host, 6), 0, Ui.dp(host, 6));
+        row.setPadding(0, Ui.dp(host, Ui.SPACE_SM), 0, Ui.dp(host, Ui.SPACE_SM));
 
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
@@ -623,7 +623,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         del.setTextColor(Ui.warn(this));
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        blp.leftMargin = Ui.dp(host, 4);
+        blp.leftMargin = Ui.dp(host, Ui.SPACE_S);
         edit.setLayoutParams(blp);
         del.setLayoutParams(blp);
         top.addView(ph);
@@ -633,7 +633,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
 
         TextView meta = text((r.service == null ? "" : r.service) + " → "
                 + (r.entityId == null ? "" : r.entityId), 11, false, C_SUB);
-        meta.setPadding(0, Ui.dp(host, 2), 0, 0);
+        meta.setPadding(0, Ui.dp(host, Ui.SPACE_XS), 0, 0);
         row.addView(meta);
 
         edit.setOnClickListener(v -> askRename(r));
@@ -649,17 +649,17 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         input.setTextColor(C_TEXT);
         input.setHintTextColor(C_SUB);
         input.setBackgroundResource(R.drawable.bg_glass_pill_input);
-        input.setPadding(Ui.dp(host, 14), Ui.dp(host, 10), Ui.dp(host, 14), Ui.dp(host, 10));
+        input.setPadding(Ui.dp(host, 14), Ui.dp(host, Ui.SPACE_L), Ui.dp(host, 14), Ui.dp(host, Ui.SPACE_L));
         input.setText(r.phrase == null ? "" : r.phrase);
         if (input.getText() != null) input.setSelection(input.getText().length());
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(Ui.dp(host, 20), Ui.dp(host, 6), Ui.dp(host, 20), 0);
+        box.setPadding(Ui.dp(host, 20), Ui.dp(host, Ui.SPACE_SM), Ui.dp(host, 20), 0);
         box.addView(input);
         TextView tip = text("最长 " + VoiceRuleEdit.MAX_PHRASE_LEN
                 + " 字。服务、实体、参数都不变。", 12, false, C_SUB);
-        tip.setPadding(0, Ui.dp(host, 6), 0, 0);
+        tip.setPadding(0, Ui.dp(host, Ui.SPACE_SM), 0, 0);
         box.addView(tip);
 
         new androidx.appcompat.app.AlertDialog.Builder(this)
@@ -797,7 +797,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         LinearLayout c = card();
         c.addView(text("试一句（本地自测，不会下发）", 15, true, C_TEXT));
         TextView hint = text("本地试匹配，不会真的下发。", 12, false, C_SUB);
-        hint.setPadding(0, Ui.dp(host, 6), 0, Ui.dp(host, 4));
+        hint.setPadding(0, Ui.dp(host, Ui.SPACE_SM), 0, Ui.dp(host, Ui.SPACE_S));
         c.addView(hint);
 
         final EditText input = new UiInput(this);
@@ -806,32 +806,32 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         input.setHintTextColor(C_SUB);
         input.setHint("例如：打开除醛仪 / 除醛仪打开 / 主卧空调26度");
         input.setBackgroundResource(R.drawable.bg_glass_pill_input);
-        input.setPadding(Ui.dp(host, 14), Ui.dp(host, 10), Ui.dp(host, 14), Ui.dp(host, 10));
+        input.setPadding(Ui.dp(host, 14), Ui.dp(host, Ui.SPACE_L), Ui.dp(host, 14), Ui.dp(host, Ui.SPACE_L));
         LinearLayout.LayoutParams inputLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         // v336：输入框、测试按钮统一内缩 2dp，避免药丸描边贴着卡片内边距看着不齐。
-        inputLp.leftMargin = Ui.dp(host, 2);
-        inputLp.rightMargin = Ui.dp(host, 2);
+        inputLp.leftMargin = Ui.dp(host, Ui.SPACE_XS);
+        inputLp.rightMargin = Ui.dp(host, Ui.SPACE_XS);
         input.setLayoutParams(inputLp);
         c.addView(input);
 
         Button go = button("测试匹配");
         LinearLayout.LayoutParams goLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        goLp.leftMargin = Ui.dp(host, 2);
-        goLp.rightMargin = Ui.dp(host, 2);
-        goLp.topMargin = Ui.dp(host, 10);
+        goLp.leftMargin = Ui.dp(host, Ui.SPACE_XS);
+        goLp.rightMargin = Ui.dp(host, Ui.SPACE_XS);
+        goLp.topMargin = Ui.dp(host, Ui.SPACE_L);
         // v337：卡片上下内边距都由 card() 统一给 14dp，不再额外垫底部高度。
         go.setLayoutParams(goLp);
         c.addView(go);
 
         final TextView result = text("", 13, false, C_TEXT);
-        result.setLineSpacing(Ui.dp(host, 2), 1.15f);
+        result.setLineSpacing(Ui.dp(host, Ui.SPACE_XS), 1.15f);
         // 未测试时结果区隐藏，卡片下边距与顶部标题一样是 14dp；出结果后再显示。
         result.setVisibility(View.GONE);
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rp.topMargin = Ui.dp(host, 6);
+        rp.topMargin = Ui.dp(host, Ui.SPACE_SM);
         result.setLayoutParams(rp);
         c.addView(result);
 
@@ -1053,7 +1053,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         TextView tv = new TextView(this);
         tv.setText(s);
         Ui.textSize(tv, 13f);
-        tv.setLineSpacing(Ui.dp(host, 2), 1.15f);
+        tv.setLineSpacing(Ui.dp(host, Ui.SPACE_XS), 1.15f);
         tv.setPadding(0, Ui.dp(host, 3), 0, Ui.dp(host, 3));
         return tv;
     }
@@ -1064,7 +1064,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         c.addView(text("默认指令（喊 A 执行 B）", 15, true, C_TEXT));
         TextView hint = text("喊 A 执行 B，类似语音训练；可逐台在「编辑设备」维护。每行：喊的口令=执行的口令",
                 12, false, C_SUB);
-        hint.setPadding(0, Ui.dp(host, 6), 0, Ui.dp(host, 4));
+        hint.setPadding(0, Ui.dp(host, Ui.SPACE_SM), 0, Ui.dp(host, Ui.SPACE_S));
         c.addView(hint);
 
         // v332：按设备表顺序显示（跟别名总表同一个口径），认不出设备的排末尾。
@@ -1092,10 +1092,10 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         input.setHorizontallyScrolling(false);
         input.setGravity(Gravity.TOP | Gravity.START);
         input.setBackgroundResource(R.drawable.bg_glass_pill_input);
-        input.setPadding(Ui.dp(host, 14), Ui.dp(host, 10), Ui.dp(host, 14), Ui.dp(host, 10));
+        input.setPadding(Ui.dp(host, 14), Ui.dp(host, Ui.SPACE_L), Ui.dp(host, 14), Ui.dp(host, Ui.SPACE_L));
         LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        ilp.topMargin = Ui.dp(host, 6);
+        ilp.topMargin = Ui.dp(host, Ui.SPACE_SM);
         input.setLayoutParams(ilp);
         input.setVisibility(mDefaultsEditing ? View.VISIBLE : View.GONE);
         c.addView(input);
@@ -1112,7 +1112,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = Ui.dp(host, 10);
+        lp.topMargin = Ui.dp(host, Ui.SPACE_L);
         go.setLayoutParams(lp);
         c.addView(go);
         return c;
@@ -1157,7 +1157,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         c.addView(text("设备别名（喊别名也能命中）", 15, true, C_TEXT));
         TextView hint = text("两台以上才建议在这里批量改；单台改别名去「编辑设备」。"
                 + "两处写的是同一份 voice.json，改完从别的页面回来就会刷新。", 12, false, C_SUB);
-        hint.setPadding(0, Ui.dp(host, 6), 0, Ui.dp(host, 4));
+        hint.setPadding(0, Ui.dp(host, Ui.SPACE_SM), 0, Ui.dp(host, Ui.SPACE_S));
         c.addView(hint);
 
         // 总表顺序 = 当前设备表顺序（首页排序会落库到 cfg.devices，这里直接用它的列表顺序），
@@ -1190,10 +1190,10 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         input.setGravity(Gravity.TOP | Gravity.START);
         // 全圆角药丸输入框：跟编辑页每一格用同一张底（bg_glass_pill_input），不再是一块方角白框
         input.setBackgroundResource(R.drawable.bg_glass_pill_input);
-        input.setPadding(Ui.dp(host, 14), Ui.dp(host, 10), Ui.dp(host, 14), Ui.dp(host, 10));
+        input.setPadding(Ui.dp(host, 14), Ui.dp(host, Ui.SPACE_L), Ui.dp(host, 14), Ui.dp(host, Ui.SPACE_L));
         LinearLayout.LayoutParams inputLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        inputLp.topMargin = Ui.dp(host, 6);
+        inputLp.topMargin = Ui.dp(host, Ui.SPACE_SM);
         input.setLayoutParams(inputLp);
         input.setVisibility(mAliasEditing ? View.VISIBLE : View.GONE);
         c.addView(input);
@@ -1213,7 +1213,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         // （weight 参数是给横向按钮栏的，垂直布局里会把按钮压成 0 高度导致看不见）
         LinearLayout.LayoutParams editLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        editLp.topMargin = Ui.dp(host, 12); // 跟输入框拉开，参考卡片内各字段之间的间隔
+        editLp.topMargin = Ui.dp(host, Ui.SPACE_XL); // 跟输入框拉开，参考卡片内各字段之间的间隔
         edit.setLayoutParams(editLp);
         c.addView(edit);
         return c;
@@ -1284,7 +1284,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         TextView tv = new TextView(this);
         tv.setText(s);
         Ui.textSize(tv, 13f);
-        tv.setLineSpacing(Ui.dp(host, 2), 1.15f);
+        tv.setLineSpacing(Ui.dp(host, Ui.SPACE_XS), 1.15f);
         tv.setPadding(0, Ui.dp(host, 3), 0, Ui.dp(host, 3));
         return tv;
     }
@@ -2074,7 +2074,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         TextView tv = new TextView(this);
         tv.setText(s);
         Ui.textSize(tv, sp);
-        tv.setLineSpacing(Ui.dp(host, 2), 1.15f);
+        tv.setLineSpacing(Ui.dp(host, Ui.SPACE_XS), 1.15f);
         tv.setPadding(0, Ui.dp(host, 3), 0, Ui.dp(host, 3));
         return tv;
     }
@@ -2122,8 +2122,8 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         TextView tv = text(title, 15, true, C_SUB);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = Ui.dp(host, 8);
-        lp.bottomMargin = Ui.dp(host, 6);
+        lp.topMargin = Ui.dp(host, Ui.SPACE_M);
+        lp.bottomMargin = Ui.dp(host, Ui.SPACE_SM);
         tv.setLayoutParams(lp);
         return tv;
     }
@@ -2141,7 +2141,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
     private LinearLayout.LayoutParams weight(float w) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, w);
-        lp.rightMargin = Ui.dp(host, 6);
+        lp.rightMargin = Ui.dp(host, Ui.SPACE_SM);
         return lp;
     }
 

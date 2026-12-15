@@ -64,8 +64,15 @@ public final class DeviceCatalog {
     private static final String MIJIA_ASSET = "device_config/plugin_config_cn-zh_cn";
     /** 点「同步米家目录」后，从手机上重新解析出来的快照存这里，下次启动优先用它。*/
     static final String CACHE_FILE = "catalog-synced.bin";
-    /** 全字段快照（JSONL，一行一个型号）；详情页按型号查，不参与列表加载。*/
-    private static final String DETAILS_ASSET = "catalog/details.bin";
+    /**
+     * 全字段快照（JSONL，一行一个型号）；详情页按型号查，不参与列表加载。
+     *
+     * <p>v559：以前是一整份 1.5MB gzip / 解压 17.5MB 的 details.bin，查任何一个型号都要
+     * 从头解到它那一行，平均要解 8MB。现在按型号哈希切成 {@link #DETAIL_SHARDS} 片，
+     * 一次只解一片（解压量 1/16），单次查询从几百毫秒降到几十毫秒。</p>
+     */
+    private static final String DETAILS_DIR = "catalog/details/";
+    private static final int DETAIL_SHARDS = 16;
     private static final String DETAILS_CACHE = "details-synced.bin";
 
     /** 型号前缀 → 中文厂牌；认不得就用前缀本身（与 gen_catalog.mjs 保持一致）。*/
@@ -671,7 +678,7 @@ public final class DeviceCatalog {
             DETAIL_CACHE.put(m, fromCache);
             return fromCache;
         }
-        try (InputStream in = ctx.getAssets().open(DETAILS_ASSET)) {
+        try (InputStream in = ctx.getAssets().open(DETAILS_DIR + detailShard(m))) {
             JSONObject o = detailFromStream(in, m);
             if (o != null) DETAIL_CACHE.put(m, o);
             return o;
@@ -707,6 +714,15 @@ public final class DeviceCatalog {
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    /**
+     * 型号落在哪个分片文件里。算法与 tools/gen_catalog.mjs 的 {@code shardOf()} 必须一致，
+     * 改一边就要同时改另一边（用 String.hashCode 是因为脚本里能精确复刻）。
+     */
+    static String detailShard(String model) {
+        int h = model == null ? 0 : model.hashCode();
+        return "s" + (Math.abs(h) % DETAIL_SHARDS) + ".bin";
     }
 
     /** JSONL 顺序扫到目标型号为止；不整份读进内存。*/

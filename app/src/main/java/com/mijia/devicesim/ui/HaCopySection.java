@@ -89,7 +89,7 @@ final class HaCopySection {
         LinearLayout wrap = new LinearLayout(act);
         wrap.setOrientation(LinearLayout.VERTICAL);
         int p = Ui.dp(act, 18);
-        wrap.setPadding(p, Ui.dp(act, 4), p, Ui.dp(act, 4));
+        wrap.setPadding(p, Ui.dp(act, Ui.SPACE_S), p, Ui.dp(act, Ui.SPACE_S));
         final List<CheckBox> boxes = new ArrayList<>();
         for (SimDevice d : others) {
             CheckBox cb = new CheckBox(act);
@@ -97,7 +97,7 @@ final class HaCopySection {
             Ui.textSize(cb, 14f);
             cb.setTextColor(Ui.ink(act));
             cb.setChecked(true);
-            cb.setPadding(0, Ui.dp(act, 6), 0, Ui.dp(act, 6));
+            cb.setPadding(0, Ui.dp(act, Ui.SPACE_SM), 0, Ui.dp(act, Ui.SPACE_SM));
             wrap.addView(cb);
             boxes.add(cb);
         }

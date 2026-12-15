@@ -80,7 +80,7 @@ public final class CloneDeviceDialog {
         LinearLayout box = new LinearLayout(act);
         box.setOrientation(LinearLayout.VERTICAL);
         int pad = Ui.dp(act, 16);
-        box.setPadding(pad, Ui.dp(act, 4), pad, 0);
+        box.setPadding(pad, Ui.dp(act, Ui.SPACE_S), pad, 0);
         box.addView(qty);
         if (hasMap) box.addView(suffixBox);
 

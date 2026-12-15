@@ -50,7 +50,7 @@ import java.util.Locale;
  * Binder 的数组参数按「长度 + 元素」展开，所以要在频率后面补一个 i32 段数。
  * 旧系统没有包名参数，本页会按运行时的接口签名自动选格式。
  */
-public class IrShellCommandActivity extends SimActivity {
+public class IrShellCommandActivity extends CommandPage {
 
     /** 一段抓到的波形。*/
     private static final class Cap {
@@ -77,7 +77,6 @@ public class IrShellCommandActivity extends SimActivity {
     private ActivityIrShellCommandBinding b;
     private final List<Cap> caps = new ArrayList<>();
     /** 程序化回填时别触发选中回调。*/
-    private boolean filling;
     /** 一次抓都没抓到过时，把「作用域可能没勾」的提示亮出来。*/
     private boolean everEmpty = true;
 
@@ -236,6 +235,8 @@ public class IrShellCommandActivity extends SimActivity {
      */
     private static boolean needsPackageArg() {
         try {
+            // PrivateApi：Binder 代理里 transmit 的入参个数决定要不要补 packageName，
+            // SDK 不公开这个方法签名，只能反射数参数。
             Class<?> proxy = Class.forName("android.hardware.IConsumerIrService$Stub$Proxy");
             boolean sawTransmit = false;
             for (Method m : proxy.getDeclaredMethods()) {
@@ -253,9 +254,7 @@ public class IrShellCommandActivity extends SimActivity {
     /* ---------- 按钮 ---------- */
 
     private void copy(String text) {
-        // 「还没有…」的占位串也按没东西可复制处理
-        if (text != null && text.startsWith("还没有")) text = null;
-        UiKit.copy(this, text, "先选一段抓到的码", "mijia-ir-command", "已复制红外命令");
+        copyCommand(text, "先选一段抓到的码", "mijia-ir-command", "已复制红外命令");
     }
 
     /** 本机试发：模块自己申请了 TRANSMIT_IR（普通权限，装包即给），不经过 shell。*/
@@ -325,7 +324,4 @@ public class IrShellCommandActivity extends SimActivity {
 
     private static final int IRCAP_MAX = 40;
 
-    private ArrayAdapter<Object> adapter(Object... items) {
-        return UiKit.spinnerAdapter(this, items);
-    }
 }

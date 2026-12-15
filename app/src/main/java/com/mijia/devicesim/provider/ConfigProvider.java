@@ -102,6 +102,30 @@ public class ConfigProvider extends ContentProvider {
             "com.android.shell"             // adb shell 调试通道
     };
 
+    /** 调用方是不是「system uid 且不是本进程」（本进程读写配置不需要脱敏）。*/
+    private static boolean isSystemUidCaller() {
+        try {
+            int uid = Binder.getCallingUid();
+            return uid == 1000 && uid != Process.myUid();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 把配置里的 HA 长期令牌抹成空串，其它字段原样保留。解析失败就整份不返回（宁缺勿泄）。*/
+    private static String redactHaToken(String json) {
+        if (json == null || json.trim().isEmpty()) return json;
+        try {
+            JSONObject o = new JSONObject(json);
+            if (!o.has("haToken")) return json;
+            o.put("haToken", "");
+            return o.toString();
+        } catch (Throwable t) {
+            Log.w("配置脱敏失败，按空返回: " + t);
+            return null;
+        }
+    }
+
     /** 入口鉴权：同进程直接放行；跨进程按 uid 反查包名比对白名单。*/
     private boolean callerTrusted(String method) {
         try {
@@ -200,9 +224,17 @@ public class ConfigProvider extends ContentProvider {
                 case Consts.CALL_PING:
                     reply.putString(ConfigChannel.EXTRA_PAYLOAD, "1");
                     break;
-                case Consts.CALL_GET_CONFIG:
-                    reply.putString(ConfigChannel.EXTRA_PAYLOAD, read(FILE_CONFIG));
+                case Consts.CALL_GET_CONFIG: {
+                    String cfgJson = read(FILE_CONFIG);
+                    // v559：uid 1000（system / 超级小爱）能读整份配置，但读回来的 HA 长期令牌
+                    // 是全模块最敏感的东西 —— 它等于 HA 的完全访问权，而 system uid 是所有
+                    // 系统进程共用的一张通行证。读取侧同样抹掉，跟 v558 的写侧窄化对齐。
+                    // 真需要令牌的地方（模块界面、米家进程内的 HaBridge）都在自己进程里
+                    // 走 ConfigRepository，不经过这里。
+                    if (isSystemUidCaller()) cfgJson = redactHaToken(cfgJson);
+                    reply.putString(ConfigChannel.EXTRA_PAYLOAD, cfgJson);
                     break;
+                }
                 case Consts.CALL_PUT_CONFIG:
                     reply.putBoolean(ConfigChannel.EXTRA_OK, write(FILE_CONFIG, payload));
                     notify(Consts.PATH_CONFIG);

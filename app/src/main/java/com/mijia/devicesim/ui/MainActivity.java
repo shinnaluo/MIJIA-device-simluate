@@ -370,13 +370,13 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     private int tabTitle(int tab) {
         switch (tab) {
             case BottomTabs.TAB_LIBRARY:
-                return R.string.title_tab_library;
+                return R.string.tab_library;
             case BottomTabs.TAB_VOICE:
-                return R.string.title_tab_voice;
+                return R.string.tab_voice;
             case BottomTabs.TAB_MORE:
-                return R.string.title_tab_more;
+                return R.string.tab_more;
             default:
-                return R.string.title_tab_devices;
+                return R.string.tab_devices;
         }
     }
 
@@ -1002,6 +1002,31 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         editorLauncher.launch(i);
     }
 
+    /**
+     * v559：单台「重置实时状态」以前点下去就执行、不留退路 —— 面板上手动调过的值
+     * （开关、温度、档位）一按全没，而且没有任何回退入口。现在先确认，并把重置前的
+     * 覆盖值存进撤销栈，点「撤销」就整份写回。
+     */
+    private void confirmResetState(final SimDevice d) {
+        Ui.confirm(this, "重置实时状态",
+                "只清「" + d.name + "」在米家面板上被手动改过的值，回到配置初值；"
+                        + "不动配置、房间和 HA 映射，已绑定的真机也不受影响。"
+                        + "\n\n重置后可以点底部「撤销」整份还原。",
+                getString(R.string.action_reset_state), () -> {
+                    Map<String, Object> before = StateBridge.readDevice(this, d.did);
+                    if (!doneReset(d.did)) {
+                        toast("重置失败：钩子没连上（米家是否在运行、模块作用域是否勾选）");
+                        return;
+                    }
+                    BatchUndo undo = new BatchUndo("重置状态「" + d.name + "」");
+                    undo.stateBefore.put(d.did, before);
+                    pushUndo(undo);
+                    showUndoBar();
+                    toast(getString(R.string.msg_state_reset));
+                    refreshStatus();
+                }, null);
+    }
+
     private void confirmDelete(final SimDevice d) {
         Ui.confirm(this, null,
                 getString(R.string.confirm_delete_title) + "\n" + d.name + " / " + d.did
@@ -1049,9 +1074,8 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             else if (which == 1) showCopyMenu(d);
             else if (which == 2) exportDevice(d);
             else if (which == 3) showHistory(d);
-            else if (which == 4) {
-                if (StateBridge.resetDevice(this, d.did)) toast(getString(R.string.msg_state_reset));
-            } else if (which == 5) enterSelection(d.did);
+            else if (which == 4) confirmResetState(d);
+            else if (which == 5) enterSelection(d.did);
             else if (which == 6) confirmDelete(d);
         });
     }
@@ -1501,15 +1525,12 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
 
     /** 重启作用域：不按应用拆分，LSPosed 里勾了哪些宿主就一次全停。 */
     private void confirmRestartScope() {
-        new AlertDialog.Builder(this)
-                .setTitle("重启作用域")
-                .setMessage("强制停止你在 LSPosed 里勾选的作用域进程（米家、小爱、万能遥控），"
+        Ui.confirm(this, "重启作用域",
+                "强制停止你在 LSPosed 里勾选的作用域进程（米家、小爱、万能遥控），"
                         + "不会自动打开应用；下次打开才加载新 Hook，米家还会重扫一遍真设备清单。\n\n"
                         + "改配置不需要点这里（保存后米家会热重载）；只有在换了模块版本、或米家那边"
-                        + "明显没读到新配置时才需要。重启会中断你正在用的米家/小爱。需要 root 授权，继续？")
-                .setPositiveButton("重启", (d, w) -> restartScope())
-                .setNegativeButton(Ui.cancelText(this), null)
-                .show();
+                        + "明显没读到新配置时才需要。重启会中断你正在用的米家/小爱。需要 root 授权，继续？",
+                "重启", this::restartScope);
     }
 
     private void restartScope() {
@@ -1565,11 +1586,11 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         TextView usageBody = new TextView(this);
         usageBody.setText(R.string.usage_text);
         Ui.textSize(usageBody, 13f);
-        usageBody.setLineSpacing(Ui.dp(this, 4), 1.05f);
+        usageBody.setLineSpacing(Ui.dp(this, Ui.SPACE_S), 1.05f);
         usageBody.setTextColor(ContextCompat.getColor(this, R.color.ink));
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bp.topMargin = Ui.dp(this, 6);
+        bp.topMargin = Ui.dp(this, Ui.SPACE_SM);
         usageBody.setLayoutParams(bp);
         int at = card.indexOfChild(version) + 1;
         card.addView(usageTitle, at);
@@ -2388,7 +2409,8 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                     for (SimDevice dev : list) dev.model = model;
                     boolean ok = persistQuietOrdered();
                     refreshStatus();
-                    adapter.reload();
+                    // 只改了型号，行数/分组没变：定向刷新，别整表重建
+                    adapter.notifyRowsChanged();
                     if (ok) {
                         pushUndo(undo);
                         showUndoBar();
@@ -2408,17 +2430,25 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         }
         Ui.confirm(this, "重置实时状态（" + list.size() + " 台）",
                 "只清本地运行状态，不动配置、房间和 HA 映射；已绑定的真机不受影响。"
-                        + "\n\n重置后米家面板会回到初始值。",
+                        + "\n\n重置后米家面板会回到初始值，点「撤销」可整份还原。",
                 "重置", () -> {
+                    BatchUndo undo = new BatchUndo("重置 " + list.size() + " 台的实时状态");
                     int ok = 0;
                     for (SimDevice dev : list) {
+                        // v559：先留一份覆盖值，撤销才有东西可写回
+                        undo.stateBefore.put(dev.did, StateBridge.readDevice(this, dev.did));
                         if (doneReset(dev.did)) ok++;
+                    }
+                    if (ok > 0) {
+                        pushUndo(undo);
+                        showUndoBar();
                     }
                     toast(ok == list.size() ? "已重置 " + ok + " 台"
                             : "已重置 " + ok + " 台，" + (list.size() - ok) + " 台失败（钩子未连上？）");
                     exitSelection();
                     refreshStatus();
-                    adapter.notifyDataSetChanged();
+                    // 重置只动运行状态，列表行不依赖它：定向刷新即可，不必整表重建
+                    adapter.notifyRowsChanged();
                 }, null);
     }
 
@@ -2668,6 +2698,12 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 n++;
             }
         }
+        int states = 0;
+        if (!u.stateBefore.isEmpty()) {
+            for (Map.Entry<String, Map<String, Object>> e : u.stateBefore.entrySet()) {
+                if (StateBridge.restoreDevice(this, e.getKey(), e.getValue())) states++;
+            }
+        }
         boolean ok = persistQuietOrdered();
         int voice = 0;
         if (ok && u.restoreVoice != null) {
@@ -2682,6 +2718,9 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             else tail = "。\n语音表快照没取到，口令需要到语音页重新生成。";
             toast("已撤销「" + u.label + "」：设备已插回原位" + tail);
             afterEdit(null);
+        } else if (ok && !u.stateBefore.isEmpty() && n == 0) {
+            toast(states > 0 ? "已撤销「" + u.label + "」：实时状态回到重置前"
+                    : "撤销没写进状态：存储读不到");
         } else if (ok) {
             afterEdit("已撤销「" + u.label + "」（" + n + " 处改动）");
         } else {
@@ -2761,6 +2800,9 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         String restoreVoice;
         /** 这次删除是否真的动过语音表；没动过就不必提示「快照没取到」。*/
         boolean voiceRemoved;
+        /** v559：重置实时状态前的覆盖值（did -> 属性覆盖表），撤销时整份写回。*/
+        final Map<String, Map<String, Object>> stateBefore =
+                new LinkedHashMap<String, Map<String, Object>>();
 
         BatchUndo(String label) {
             this.label = label;
@@ -2856,6 +2898,16 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             notifyDataSetChanged();
         }
 
+        /**
+         * v559：行内容变了但「有哪些行、怎么分组」没变时用这个。
+         *
+         * <p>批量改型号、批量重置状态这类改动只改设备的某个字段，重新 {@link #reload()}
+         * 会把整个 rows 重排重分组再全表重建，滚动位置和分组动画都跟着抖一下。</p>
+         */
+        void notifyRowsChanged() {
+            if (!rows.isEmpty()) notifyItemRangeChanged(0, rows.size());
+        }
+
         /** 当前列表里实际显示了几台（搜索命中数用，组头不算）。*/
         int countShown() {
             int n = 0;
@@ -2904,8 +2956,8 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 TextView t = new TextView(parent.getContext());
                 Ui.textSize(t, 13f);
                 t.setTextColor(Ui.muted(MainActivity.this));
-                t.setPadding(Ui.dp(MainActivity.this, 18), Ui.dp(MainActivity.this, 12),
-                        Ui.dp(MainActivity.this, 8), Ui.dp(MainActivity.this, 4));
+                t.setPadding(Ui.dp(MainActivity.this, 18), Ui.dp(MainActivity.this, Ui.SPACE_XL),
+                        Ui.dp(MainActivity.this, Ui.SPACE_M), Ui.dp(MainActivity.this, Ui.SPACE_S));
                 return new HeaderHolder(t);
             }
             return new RowHolder(ItemDeviceBinding.inflate(LayoutInflater.from(parent.getContext()), parent, false));

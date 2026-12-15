@@ -5,7 +5,7 @@
  */
 package com.mijia.devicesim.ui;
 
-import android.app.AlertDialog;
+import androidx.appcompat.app.AlertDialog;
 import android.content.Intent;
 import android.os.Bundle;
 import android.text.Editable;
@@ -130,17 +130,17 @@ public class HaOverviewActivity extends SimActivity {
         // v549：页面标题交给 ActionBar（带返回箭头），页内不再重复一遍同名大标题
         TextView intro = text("每台设备绑了哪些 HA 实体、哪台漏了、哪个实体被多台抢着绑。点一行进那台设备改。",
                 12, false, C_SUB);
-        intro.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 12));
+        intro.setPadding(0, Ui.dp(this, Ui.SPACE_S), 0, Ui.dp(this, Ui.SPACE_XL));
         root.addView(intro);
 
         TextView brief = text(summaryText(sum), 13, true,
                 sum.broken > 0 ? C_WARN : C_TEXT);
-        brief.setPadding(0, 0, 0, Ui.dp(this, 6));
+        brief.setPadding(0, 0, 0, Ui.dp(this, Ui.SPACE_SM));
         root.addView(brief);
 
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setPadding(0, 0, 0, Ui.dp(this, 10));
+        bar.setPadding(0, 0, 0, Ui.dp(this, Ui.SPACE_L));
         Button copy = Ui.pillButton(this, "复制成文本");
         copy.setOnClickListener(v -> copyText(sum));
         bar.addView(copy);
@@ -148,7 +148,7 @@ public class HaOverviewActivity extends SimActivity {
             Button undo = Ui.pillButton(this, "撤销上次批量复制");
             LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            ulp.leftMargin = Ui.dp(this, 8);
+            ulp.leftMargin = Ui.dp(this, Ui.SPACE_M);
             undo.setOnClickListener(v -> undoCopy());
             bar.addView(undo, ulp);
         }
@@ -166,7 +166,7 @@ public class HaOverviewActivity extends SimActivity {
         root.addView(searchBox());
         root.addView(filterChips());
         countLabel = text("", 12, false, C_SUB);
-        countLabel.setPadding(0, 0, 0, Ui.dp(this, 6));
+        countLabel.setPadding(0, 0, 0, Ui.dp(this, Ui.SPACE_SM));
         root.addView(countLabel);
 
         if (!sum.shared.isEmpty()) root.addView(sharedCard(sum));
@@ -182,7 +182,7 @@ public class HaOverviewActivity extends SimActivity {
         searchRow = Ui.searchRow(this, "搜设备名、房间、HA 实体或米家属性");
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rlp.bottomMargin = Ui.dp(this, 8);
+        rlp.bottomMargin = Ui.dp(this, Ui.SPACE_M);
         searchRow.row.setLayoutParams(rlp);
         searchRow.box.setText(keyword);
         searchRow.box.addTextChangedListener(new TextWatcher() {
@@ -208,7 +208,7 @@ public class HaOverviewActivity extends SimActivity {
     private android.view.View filterChips() {
         android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
         hs.setHorizontalScrollBarEnabled(false);
-        hs.setPadding(0, 0, 0, Ui.dp(this, 10));
+        hs.setPadding(0, 0, 0, Ui.dp(this, Ui.SPACE_L));
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
 
@@ -230,7 +230,7 @@ public class HaOverviewActivity extends SimActivity {
     private void addChip(LinearLayout bar, TextView chip) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.rightMargin = Ui.dp(this, 6);
+        lp.rightMargin = Ui.dp(this, Ui.SPACE_SM);
         bar.addView(chip, lp);
     }
 
@@ -270,7 +270,7 @@ public class HaOverviewActivity extends SimActivity {
             TextView none = text(sum.devices.isEmpty() ? "设备表是空的。"
                     : (filtered ? "没有符合条件的设备，换个关键词或切回「全部」。" : "没有匹配的设备，换个关键词试试。"),
                     12, false, C_SUB);
-            none.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
+            none.setPadding(0, Ui.dp(this, Ui.SPACE_SM), 0, Ui.dp(this, Ui.SPACE_SM));
             listBox.addView(none);
             if (filtered) {
                 Button reset = Ui.pillButton(this, "清除筛选");
@@ -284,7 +284,7 @@ public class HaOverviewActivity extends SimActivity {
                 });
                 LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                rlp.topMargin = Ui.dp(this, 6);
+                rlp.topMargin = Ui.dp(this, Ui.SPACE_SM);
                 listBox.addView(reset, rlp);
             }
             return;
@@ -302,7 +302,7 @@ public class HaOverviewActivity extends SimActivity {
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.topMargin = Ui.dp(this, 6);
+            lp.topMargin = Ui.dp(this, Ui.SPACE_SM);
             listBox.addView(more, lp);
         }
     }
@@ -325,7 +325,7 @@ public class HaOverviewActivity extends SimActivity {
         card.addView(text("被多台设备共用的实体（" + sum.shared.size() + "）", 13, true, C_WARN));
         TextView hint = text("一台 HA 实体被两台虚拟设备同时指到，回读会互相盖。多半是复制映射时没改实体名。",
                 12, false, C_SUB);
-        hint.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 6));
+        hint.setPadding(0, Ui.dp(this, Ui.SPACE_S), 0, Ui.dp(this, Ui.SPACE_SM));
         card.addView(hint);
         for (HaOverview.SharedEntity se : sum.shared) {
             StringBuilder names = new StringBuilder();
@@ -354,7 +354,7 @@ public class HaOverviewActivity extends SimActivity {
 
         if (!row.mapped()) {
             TextView miss = text("这台还没绑 HA 实体。点一下进编辑页 → HA 桥接。", 12, false, C_SUB);
-            miss.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 2));
+            miss.setPadding(0, Ui.dp(this, Ui.SPACE_S), 0, Ui.dp(this, Ui.SPACE_XS));
             card.addView(miss);
         } else {
             for (HaOverview.Entry e : row.entries) {
@@ -372,7 +372,7 @@ public class HaOverviewActivity extends SimActivity {
                 TextView warn = text("其中 " + row.broken + " 条结构有问题"
                         + (first.isEmpty() ? "" : "（例：" + first + "）")
                         + "。点进编辑页会逐条列出。", 11, false, C_WARN);
-                warn.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 2));
+                warn.setPadding(0, Ui.dp(this, Ui.SPACE_S), 0, Ui.dp(this, Ui.SPACE_XS));
                 card.addView(warn);
             }
         }
@@ -381,7 +381,7 @@ public class HaOverviewActivity extends SimActivity {
             Button probe = Ui.pillButton(this, "校验映射（试写/试读）");
             LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            plp.topMargin = Ui.dp(this, 8);
+            plp.topMargin = Ui.dp(this, Ui.SPACE_M);
             probe.setOnClickListener(v -> probeDevice(row, probe));
             card.addView(probe, plp);
             List<SimDevice> others = HaMapCopy.sameModelOthers(
@@ -390,7 +390,7 @@ public class HaOverviewActivity extends SimActivity {
                 Button bulk = Ui.pillButton(this, "复制到同型号 " + others.size() + " 台");
                 LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                blp.topMargin = Ui.dp(this, 8);
+                blp.topMargin = Ui.dp(this, Ui.SPACE_M);
                 bulk.setOnClickListener(v -> showBulkCopy(row.device, others));
                 card.addView(bulk, blp);
             }
@@ -507,7 +507,7 @@ public class HaOverviewActivity extends SimActivity {
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
         int p = Ui.dp(this, 18);
-        wrap.setPadding(p, Ui.dp(this, 4), p, Ui.dp(this, 4));
+        wrap.setPadding(p, Ui.dp(this, Ui.SPACE_S), p, Ui.dp(this, Ui.SPACE_S));
         final List<CheckBox> boxes = new ArrayList<>();
         for (SimDevice d : others) {
             CheckBox cb = new CheckBox(this);
@@ -515,7 +515,7 @@ public class HaOverviewActivity extends SimActivity {
             Ui.textSize(cb, 14f);
             cb.setTextColor(Ui.ink(this));
             cb.setChecked(true);
-            cb.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
+            cb.setPadding(0, Ui.dp(this, Ui.SPACE_SM), 0, Ui.dp(this, Ui.SPACE_SM));
             wrap.addView(cb);
             boxes.add(cb);
         }
