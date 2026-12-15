@@ -222,7 +222,7 @@ public class HealthActivity extends SimActivity {
      */
     private void startCheck() {
         final int seq = checkSeq.incrementAndGet();
-        summary.setText("正在检查…（HA 连接最多 4 秒，root 探测最多 6 秒）");
+        summary.setText(R.string.health_checking);
         checksBox.removeAllViews();
         driftBox.removeAllViews();
         CHECK_EXEC.execute(() -> {
@@ -283,7 +283,7 @@ public class HealthActivity extends SimActivity {
                 Log.w("体检后台执行失败: " + t);
                 ui.post(() -> {
                     if (seq != checkSeq.get() || isFinishing() || isDestroyed()) return;
-                    summary.setText("体检失败：" + t);
+                    summary.setText(Ui.fail(this, R.string.what_health, String.valueOf(t)));
                 });
             }
         });
@@ -291,8 +291,8 @@ public class HealthActivity extends SimActivity {
 
     private void render() {
         if (result == null) return;
-        summary.setText("检查完成：" + result.okCount() + " 项正常 · "
-                + result.warnCount() + " 项提醒 · " + result.failCount() + " 项要修");
+        summary.setText(getString(R.string.health_summary,
+                result.okCount(), result.warnCount(), result.failCount()));
         summary.setTextColor(result.failCount() > 0 ? C_FAIL : (result.warnCount() > 0 ? C_WARN : C_OK));
 
         checksBox.removeAllViews();
@@ -705,7 +705,8 @@ public class HealthActivity extends SimActivity {
         if (dirLabel == null) return;
         SharedPreferences p = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String name = p.getString(KEY_DIR_NAME, null);
-        dirLabel.setText("导出位置：" + (name == null ? "下载/米家设备模拟" : name));
+        dirLabel.setText(getString(R.string.health_export_dir,
+                name == null ? getString(R.string.health_export_dir_default) : name));
     }
 
     private String displayNameOf(Uri treeUri) {

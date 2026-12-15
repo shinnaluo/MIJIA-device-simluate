@@ -63,9 +63,9 @@ public final class DeviceHistoryDialog {
         }
 
         View shell = LayoutInflater.from(act).inflate(R.layout.dialog_settings_shell, null, false);
-        ((TextView) shell.findViewById(R.id.settings_title)).setText("属性历史 · " + d.name);
+        ((TextView) shell.findViewById(R.id.settings_title)).setText(act.getString(R.string.hist_title, d.name));
         TextView subtitle = shell.findViewById(R.id.settings_subtitle);
-        subtitle.setText("按秒采样，本地最多 1000 条 / 185 天；点一行复制，长按写回这个值");
+        subtitle.setText(R.string.hist_subtitle);
         subtitle.setVisibility(View.VISIBLE);
         LinearLayout box = shell.findViewById(R.id.settings_content);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -128,8 +128,9 @@ public final class DeviceHistoryDialog {
                 });
                 rows.addView(row);
             }
-            summary.setText("显示最近 " + shown + " 条（倒序）"
-                    + (all.size() > maxRows ? "；更早的记录可在导出里查" : ""));
+            summary.setText(all.size() > maxRows
+                    ? act.getString(R.string.hist_summary_more, shown)
+                    : act.getString(R.string.hist_summary, shown));
 
             List<Double> series = new ArrayList<Double>();
             if (only != null) {
@@ -150,7 +151,7 @@ public final class DeviceHistoryDialog {
                 chart.setSeries(series);
                 chart.setVisibility(View.VISIBLE);
                 chartHint.setVisibility(View.VISIBLE);
-                chartHint.setText("最近 " + series.size() + " 个数值点 · 纵轴按最小/最大自适应");
+                chartHint.setText(act.getString(R.string.hist_chart_hint, series.size()));
             } else {
                 chart.setVisibility(View.GONE);
                 chartHint.setVisibility(View.GONE);

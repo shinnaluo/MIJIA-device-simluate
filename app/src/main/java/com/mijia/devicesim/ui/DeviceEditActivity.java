@@ -744,7 +744,7 @@ public class DeviceEditActivity extends SimActivity {
         }
         if (haMapSummary != null) {
             if (haCount == 0) {
-                haMapSummary.setText("还没有映射：点下面按钮填 haMap（Home Assistant 实体和属性的对应表）。");
+                haMapSummary.setText(R.string.hint_ha_map_empty);
                 haMapSummary.setTextColor(Ui.muted(this));
             } else {
                 StringBuilder sb = new StringBuilder("已配置 ").append(haCount).append(" 条映射");
@@ -855,7 +855,7 @@ public class DeviceEditActivity extends SimActivity {
         final AlertDialog dlg = new AlertDialog.Builder(this)
                 .setTitle("HA 映射设置（haMap）")
                 .setView(sv)
-                .setPositiveButton("保存", null)     // 点下去先别关，校验通过才算数
+                .setPositiveButton(R.string.action_save, null)     // 点下去先别关，校验通过才算数
                 .setNeutralButton("清空映射", null)
                 .setNegativeButton(Ui.cancelText(this), null)
                 .create();
@@ -1041,7 +1041,7 @@ public class DeviceEditActivity extends SimActivity {
         for (int i = 0; i < arr.length(); i++) plans.add(HaRuleProbe.of(arr.optJSONObject(i)));
         final int total = plans.size();
         btn.setEnabled(false);
-        btn.setText("校验中…（共 " + total + " 条）");
+        btn.setText(getString(R.string.edit_checking_n, total));
         MAP_POOL.execute(() -> {
             java.util.List<String> lines = HaBridge.probeAll(url, token, plans);
             runOnUiThread(() -> {
@@ -1489,7 +1489,7 @@ public class DeviceEditActivity extends SimActivity {
         k.batchUpd = () -> {
             int n = k.ad.selected.size();
             k.batchBar.setVisibility(n == 0 ? View.GONE : View.VISIBLE);
-            if (n > 0) k.batchText.setText("已选 " + n + " 条");
+            if (n > 0) k.batchText.setText(getString(R.string.edit_selected_n, n));
         };
         k.batchClear.setOnClickListener(v -> {
             k.ad.selected.clear();
@@ -1520,9 +1520,10 @@ public class DeviceEditActivity extends SimActivity {
                 String q = k.search.getText().toString().trim();
                 fillEntityList(k.ad, k.shown, k.idx.sorted, k.idx.byGroup, k.recentIdx,
                         k.recDomains, q, k.groups[Math.max(0, k.selGroup[0])], k.aux[0]);
-                String more = k.shown.size() >= k.usableCount ? "" : "（已按分组/搜索收窄）";
-                k.count.setText("当前 " + k.shown.size() + " 条 / 可选 " + k.usableCount + " 条" + more
-                        + "；点一条进入属性映射确认");
+                String more = k.shown.size() >= k.usableCount
+                        ? "" : getString(R.string.edit_count_narrowed);
+                k.count.setText(getString(R.string.edit_count_line,
+                        k.shown.size(), k.usableCount, more));
                 k.batchUpd.run();
             }
         };
@@ -1944,7 +1945,7 @@ public class DeviceEditActivity extends SimActivity {
                 String units = (p.haUnit.isEmpty() && p.miUnit.isEmpty()) ? ""
                         : "（HA " + (p.haUnit.isEmpty() ? "无单位" : p.haUnit)
                         + " → 米家 " + (p.miUnit.isEmpty() ? "无单位" : p.miUnit) + "）";
-                tip.setText("换算 米家 = HA ÷" + units);
+                tip.setText(getString(R.string.unit_convert, units));
                 tip.setLayoutParams(new LinearLayout.LayoutParams(0,
                         ViewGroup.LayoutParams.WRAP_CONTENT, 0.6f));
                 srow.addView(tip);
@@ -2774,7 +2775,7 @@ public class DeviceEditActivity extends SimActivity {
             return;
         }
         // 本地没有该真设备 spec：在线取，取回后再对齐
-        fwdMapSummary.setText("正在在线获取真设备 spec（" + realModel + "）…");
+        fwdMapSummary.setText(getString(R.string.dev_fetching_spec, realModel));
         SpecFetcher.importByModel(this, realModel, (ok, model, payload) -> {
             if (isFinishing() || isDestroyed()) return;
             MiotSpec fetched = SpecRepository.forModel(this, realModel);
@@ -2784,8 +2785,7 @@ public class DeviceEditActivity extends SimActivity {
                 fwdMapField.setText("");
                 dev.extra.remove(ForwardBridge.K_FORWARD_MAP);
                 refreshForwardSummary(realDid, null);
-                fwdMapSummary.setText("取不到该真设备的 spec（非标/射频设备常见）："
-                        + "可留空整台透传，或在下方手填映射。");
+                fwdMapSummary.setText(R.string.hint_fwd_spec_missing);
             }
         });
     }
@@ -2797,7 +2797,7 @@ public class DeviceEditActivity extends SimActivity {
         if (result.total == 0) {
             fwdMapField.setText("");
             dev.extra.remove(ForwardBridge.K_FORWARD_MAP);
-            fwdMapSummary.setText("假设备还没加载 spec，无法自动对齐；先确认上方型号能取到 spec。");
+            fwdMapSummary.setText(R.string.hint_fwd_map_no_spec);
             return;
         }
         if (result.matched == 0) {
@@ -2869,13 +2869,13 @@ public class DeviceEditActivity extends SimActivity {
         if (aliasField == null || aliasConflictText == null) return;
         List<String> vals = AliasUtil.splitAliases(aliasField.getText().toString());
         if (vals.isEmpty()) {
-            aliasConflictText.setText("未填别名：小爱只能用设备名「" + dev.name + "」喊它。");
+            aliasConflictText.setText(getString(R.string.alias_not_filled, dev.name));
             aliasConflictText.setTextColor(Ui.muted(DeviceEditActivity.this));
             return;
         }
         List<AliasUtil.Conflict> conflicts = checkAliasConflicts(vals);
         if (conflicts.isEmpty()) {
-            aliasConflictText.setText("✓ 无冲突：" + vals.size() + " 个别名都可用。");
+            aliasConflictText.setText(getString(R.string.alias_none_conflict, vals.size()));
             aliasConflictText.setTextColor(Ui.accentDeep(this));
         } else {
             StringBuilder sb = new StringBuilder("⚠ 检测到 " + conflicts.size() + " 处冲突：\n");
@@ -2989,11 +2989,10 @@ public class DeviceEditActivity extends SimActivity {
             if (!found) targetMissing++;
         }
         if (targetMissing > 0) {
-            defaultHintText.setText("已填 " + lines + " 条；其中 " + targetMissing
-                    + " 条旧目标不在表里，保存时会以输入框为准。");
+            defaultHintText.setText(getString(R.string.defaults_filled, lines, targetMissing));
             defaultHintText.setTextColor(Ui.warn(this));   // v537 警示用琥珀
         } else {
-            defaultHintText.setText("✓ " + lines + " 条默认指令。");
+            defaultHintText.setText(getString(R.string.defaults_ok, lines));
             defaultHintText.setTextColor(Ui.accentDeep(this));
         }
     }

@@ -69,9 +69,9 @@ public final class HaSettingsSheet {
     private void show() {
         // v555：和「更多开关」共用白玻璃设置壳，底部按钮不再交给系统 AlertDialog 画。
         View shell = LayoutInflater.from(act).inflate(R.layout.dialog_settings_shell, null, false);
-        ((TextView) shell.findViewById(R.id.settings_title)).setText("Home Assistant 连接");
+        ((TextView) shell.findViewById(R.id.settings_title)).setText(R.string.ha_settings_title);
         TextView subtitle = shell.findViewById(R.id.settings_subtitle);
-        subtitle.setText("地址与令牌保存在模块配置里；测试连接不需要先保存。");
+        subtitle.setText(R.string.ha_settings_subtitle);
         subtitle.setVisibility(View.VISIBLE);
         LinearLayout box = shell.findViewById(R.id.settings_content);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -79,7 +79,7 @@ public final class HaSettingsSheet {
 
         // 开关风格跟模块全局一致（浅灰关 / 主色绿开），不用系统 CheckBox 方框
         SwitchCompat on = new SwitchCompat(act);
-        on.setText("启用 HA 双向同步");
+        on.setText(R.string.ha_switch_enable);
         Ui.textSize(on, 14f);
         on.setTextColor(ContextCompat.getColor(act, R.color.ink));
         on.setChecked(cfg.haEnabled);
@@ -142,12 +142,12 @@ public final class HaSettingsSheet {
         box.addView(syncHint);
         Button btnSync = pillButton("立即同步 HA 设备状态");
         box.addView(btnSync);
-        TextView syncResult = hint("点一次即让米家进程拉取 /api/states，并把变化写回对应假设备",
+        TextView syncResult = hint(act.getString(R.string.ha_sync_hint),
                 12f, Ui.dp(act, Ui.SPACE_S), Ui.dp(act, Ui.SPACE_S));
         box.addView(syncResult);
         btnSync.setOnClickListener(v -> {
             if (!on.isChecked()) {
-                syncResult.setText("请先勾选上方「启用 HA 双向同步」并保存");
+                syncResult.setText(R.string.ha_need_enable);
                 syncResult.setTextColor(Ui.ERR_COLOR);
                 return;
             }
@@ -157,13 +157,12 @@ public final class HaSettingsSheet {
 
             boolean ok = ConfigRepository.requestHaSync(act);
             if (ok) {
-                syncResult.setText("已通知米家进程同步，正在等待结果…");
+                syncResult.setText(R.string.ha_syncing);
                 syncResult.setTextColor(Ui.DIM_COLOR);
                 refresh.run();
                 awaitHaSyncResult(syncResult, healthLine);
             } else {
-                syncResult.setText("投递失败：模块 Provider 不可达，"
-                        + "请确认模块已在 LSPosed 启用作用域并重启作用域");
+                syncResult.setText(R.string.ha_sync_fail);
                 syncResult.setTextColor(Ui.ERR_COLOR);
             }
         });
@@ -211,14 +210,12 @@ public final class HaSettingsSheet {
     private void awaitHaSyncResult(final TextView out, final TextView health) {
         awaitHaSync(act, System.currentTimeMillis(), hit -> {
             if (hit != null) {
-                out.setText("同步完成：" + hit);
+                out.setText(act.getString(R.string.ha_sync_done, hit));
                 out.setTextColor(Ui.OK_COLOR);
                 refresh.run();
                 refreshHealth(health);
             } else {
-                out.setText("已投递请求，但没等到米家进程的回应。"
-                        + "确认米家正在运行（可点首页「打开米家」），"
-                        + "它会在这之后自动完成这次同步。");
+                out.setText(R.string.ha_sync_delivered);
                 out.setTextColor(Ui.WARN_COLOR);
             }
         });

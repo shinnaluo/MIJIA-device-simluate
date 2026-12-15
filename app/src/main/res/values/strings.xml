@@ -451,4 +451,42 @@
     <string name="msg_clone_bad_model">型号不可用，没有克隆出设备</string>
     <string name="msg_open_url_none">没有可打开链接的应用</string>
     <string name="msg_writeback_fail">米家进程没在跑，或配置通道不可用</string>
+    <!-- v569：拼接式 setText 里能资源化的部分（纯文案 + 计数），技术拼接（did / 实体 id / adb 命令）仍留在代码里 -->
+    <string name="hist_title">属性历史 · %1$s</string>
+    <string name="hist_subtitle">按秒采样，本地最多 1000 条 / 185 天；点一行复制，长按写回这个值</string>
+    <string name="hist_summary">显示最近 %1$d 条（倒序）</string>
+    <string name="hist_summary_more">显示最近 %1$d 条（倒序）；更早的记录可在导出里查</string>
+    <string name="hist_chart_hint">最近 %1$d 个数值点 · 纵轴按最小/最大自适应</string>
+    <string name="health_checking">正在检查…（HA 连接最多 4 秒，root 探测最多 6 秒）</string>
+    <string name="what_health">体检</string>
+    <string name="health_summary">检查完成：%1$d 项正常 · %2$d 项提醒 · %3$d 项要修</string>
+    <string name="health_export_dir">导出位置：%1$s</string>
+    <string name="health_export_dir_default">下载/米家设备模拟</string>
+    <string name="shell_cmd_need_input">把 did / key 填完就会出现命令</string>
+    <string name="ir_caps_none">抓码通道：暂无数据。LSPosed 作用域里要有「万能遥控」；勾完要强制停止万能遥控再重开，旧进程不会加载新钩子。</string>
+    <string name="ha_settings_title">Home Assistant 连接</string>
+    <string name="ha_settings_subtitle">地址与令牌保存在模块配置里；测试连接不需要先保存。</string>
+    <string name="ha_switch_enable">启用 HA 双向同步</string>
+    <string name="ha_need_enable">请先勾选上方「启用 HA 双向同步」并保存</string>
+    <string name="ha_sync_hint">点一次即让米家进程拉取 /api/states，并把变化写回对应假设备</string>
+    <string name="ha_syncing">已通知米家进程同步，正在等待结果…</string>
+    <string name="ha_sync_delivered">已投递请求，但没等到米家进程的回应。确认米家正在运行（可点首页「打开米家」），它会在这之后自动完成这次同步。</string>
+    <string name="ha_sync_done">同步完成：%1$s</string>
+    <string name="ha_sync_fail">投递失败：模块 Provider 不可达，请确认模块已在 LSPosed 启用作用域并重启作用域</string>
+    <string name="hint_ha_map_empty">还没有映射：点下面按钮填 haMap（Home Assistant 实体和属性的对应表）。</string>
+    <string name="hint_fwd_map_no_spec">假设备还没加载 spec，无法自动对齐；先确认上方型号能取到 spec。</string>
+    <string name="hint_fwd_spec_missing">取不到该真设备的 spec（非标/射频设备常见）：可留空整台透传，或在下方手填映射。</string>
+    <string name="dev_fetching_spec">正在在线获取真设备 spec（%1$s）…</string>
+    <string name="edit_checking_n">校验中…（共 %1$d 条）</string>
+    <string name="edit_selected_n">已选 %1$d 条</string>
+    <string name="edit_count_line">当前 %1$d 条 / 可选 %2$d 条%3$s；点一条进入属性映射确认</string>
+    <string name="edit_count_narrowed">（已按分组/搜索收窄）</string>
+    <string name="alias_none_conflict">✓ 无冲突：%1$d 个别名都可用。</string>
+    <string name="alias_not_filled">未填别名：小爱只能用设备名「%1$s」喊它。</string>
+    <string name="defaults_filled">已填 %1$d 条；其中 %2$d 条旧目标不在表里，保存时会以输入框为准。</string>
+    <string name="defaults_ok">✓ %1$d 条默认指令。</string>
+    <string name="verify_progress">校验中…（%1$d/%2$d）</string>
+    <string name="batch_selected">已选 %1$d 台</string>
+    <string name="batch_selected_visible">已选 %1$d 台（当前可见 %2$d 台）</string>
+    <string name="unit_convert">换算 米家 = HA ÷%1$s</string>
 </resources>

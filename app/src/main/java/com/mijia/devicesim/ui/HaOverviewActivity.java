@@ -455,7 +455,7 @@ public class HaOverviewActivity extends SimActivity {
             return;
         }
         btn.setEnabled(false);
-        btn.setText("校验中…（0/" + plans.size() + "）");
+        btn.setText(getString(com.mijia.devicesim.R.string.verify_progress, 0, plans.size()));
         new Thread(() -> {
             final StringBuilder sb = new StringBuilder();
             int pass = 0;
@@ -474,7 +474,7 @@ public class HaOverviewActivity extends SimActivity {
                 final int done = i + 1;
                 runOnUiThread(() -> {
                     if (!isFinishing() && !isDestroyed()) {
-                        btn.setText("校验中…（" + done + "/" + plans.size() + "）");
+                        btn.setText(getString(com.mijia.devicesim.R.string.verify_progress, done, plans.size()));
                     }
                 });
             }

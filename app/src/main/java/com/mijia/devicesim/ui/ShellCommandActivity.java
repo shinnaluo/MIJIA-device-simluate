@@ -503,7 +503,7 @@ public class ShellCommandActivity extends CommandPage {
     private void refreshOutput() {
         JSONObject cmd = currentCommand();
         if (cmd == null) {
-            b.tvCmd.setText("把 did / key 填完就会出现命令");
+            b.tvCmd.setText(R.string.shell_cmd_need_input);
             b.tvCmdAm.setText("");
             return;
         }

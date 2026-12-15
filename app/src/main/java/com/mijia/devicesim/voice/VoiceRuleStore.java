@@ -69,14 +69,25 @@ public final class VoiceRuleStore {
          * value 可选（属性写入值 / 动作按值分派用）。为 null 时只走默认透传。
          */
         public final JSONObject localForward;
+        /**
+         * v569：单条停用。{@code false} 时这条口令保留在表里（可以随时再打开），
+         * 但任何一层匹配都不再命中它。缺省 true，老表不用改。
+         */
+        public final boolean enabled;
 
         Rule(String phrase, String service, String entityId, JSONObject payload,
              JSONObject localForward) {
+            this(phrase, service, entityId, payload, localForward, true);
+        }
+
+        Rule(String phrase, String service, String entityId, JSONObject payload,
+             JSONObject localForward, boolean enabled) {
             this.phrase = phrase;
             this.service = service;
             this.entityId = entityId;
             this.payload = payload;
             this.localForward = localForward;
+            this.enabled = enabled;
         }
 
         public boolean hasLocalForward() {
@@ -166,7 +177,8 @@ public final class VoiceRuleStore {
                             r.optString("service", ""),
                             r.optString("entityId", ""),
                             payload == null ? new JSONObject() : payload,
-                            lf));
+                            lf,
+                            r.optBoolean("enabled", true)));
                 }
             }
             Map<String, List<String>> aliases = readAliases(o);

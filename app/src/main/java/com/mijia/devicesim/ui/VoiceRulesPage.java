@@ -616,18 +616,22 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView ph = text(r.phrase == null ? "" : r.phrase, 13, false, C_TEXT);
+        TextView ph = text(r.phrase == null ? "" : r.phrase, 13, false,
+                r.enabled ? C_TEXT : C_SUB);
         ph.setLayoutParams(weight(1f));
         Button edit = button("改");
+        Button toggle = button(r.enabled ? "停用" : "启用");
         Button del = button("删");
         del.setTextColor(Ui.warn(this));
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         blp.leftMargin = Ui.dp(host, Ui.SPACE_S);
         edit.setLayoutParams(blp);
+        toggle.setLayoutParams(blp);
         del.setLayoutParams(blp);
         top.addView(ph);
         top.addView(edit);
+        top.addView(toggle);
         top.addView(del);
         row.addView(top);
 
@@ -637,8 +641,36 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         row.addView(meta);
 
         edit.setOnClickListener(v -> askRename(r));
+        toggle.setOnClickListener(v -> doSetEnabled(r, !r.enabled));
         del.setOnClickListener(v -> askDelete(r));
         return row;
+    }
+
+    /**
+     * v569：单条停用 / 恢复。停用不是删除——条目和参数都留着，喊这句话只是不再触发，
+     * 适合「先歇一阵子」而不想丢配置的场景；写回同样吃「回退到备份」。
+     */
+    private void doSetEnabled(VoiceRuleStore.Rule r, boolean enabled) {
+        String json = currentVoiceJson();
+        if (json == null || json.trim().isEmpty()) {
+            Toasts.show(this, "读不到口令表，先点刷新");
+            return;
+        }
+        String out = VoiceRuleEdit.setEnabled(json, r.phrase, r.service, r.entityId, enabled);
+        if (out == null) {
+            Toasts.show(this, "没找到这条口令，表可能刚变过，已刷新");
+            render();
+            return;
+        }
+        if (!VoiceRuleStore.write(this, out)) {
+            Toasts.show(this, Ui.saveFail(this, R.string.what_save));
+            return;
+        }
+        VoiceRuleStore.notifyChanged(this);
+        render();
+        Toasts.show(this, enabled
+                ? "已启用「" + r.phrase + "」"
+                : "已停用「" + r.phrase + "」，喊它不再触发，随时能再打开");
     }
 
     /** 改说法：预填原文，保存前先查空 / 超长 / 与同实体旧口令重复。*/
@@ -665,7 +697,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         new androidx.appcompat.app.AlertDialog.Builder(this)
                 .setTitle("改这条口令的说法")
                 .setView(box)
-                .setPositiveButton("保存", (d, w) -> doRename(r, input.getText().toString()))
+                .setPositiveButton(R.string.action_save, (d, w) -> doRename(r, input.getText().toString()))
                 .setNegativeButton(Ui.cancelText(this), null)
                 .show();
     }
@@ -1376,6 +1408,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
             host.runOnUiThread(() -> {
                 if (host.isFinishing() || host.isDestroyed()) return;
                 if (json == null || json.trim().isEmpty()) {
+                    mExportBoth = false;
                     Toasts.show(this, "还没有指令表，先点「生成语音指令表」");
                     return;
                 }
@@ -1383,6 +1416,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
                 // v535：与可读表导出共用「另存为」窗口逻辑，两处原来逐行重复
                 if (!startSafExport(REQ_EXPORT_VOICE, "application/json", ".json")) {
                     mPendingVoiceJson = null;
+                    mExportBoth = false;
                 }
             });
         }, "voice-json-read").start();
@@ -1458,7 +1492,8 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
                     r.optString("service", ""),
                     r.optString("entityId", ""),
                     payload == null || payload.length() == 0 ? "" : payload.toString(),
-                    lf == null || lf.length() == 0 ? "" : lf.toString()));
+                    lf == null || lf.length() == 0 ? "" : lf.toString(),
+                    r.optBoolean("enabled", true)));
         }
         return rows;
     }
@@ -1486,6 +1521,8 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
                 }
             }
             o.put("payload", payload);
+            // v569：可读表最后一列「启用」= 0 的，写回时带上 enabled:false（=1 不写，保持表干净）
+            if (!r.enabled) o.put("enabled", false);
             if (!r.localForward.isEmpty() && !"null".equals(r.localForward)) {
                 try {
                     o.put("localForward", new JSONObject(r.localForward));
@@ -1503,11 +1540,8 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
     /** 导入可读表：选 CSV 文件，先算差异给人看，确认后才写回。*/
     /** 「全部导出」：先存指令表，存完在 onActivityResult 里自动接着弹可读表，不需要点两次。*/
     private void startExportBoth() {
-        String json = currentVoiceJson();
-        if (json == null || json.trim().isEmpty()) {
-            Toasts.show(this, "还没有指令表，先点「生成语音指令表」");
-            return;
-        }
+        // v569：这里原来自己先同步读一遍 voice.json 判空，紧接着 startExportVoice() 又在后台读第二遍。
+        // 判空交给 startExportVoice（它已经在后台读、后台判），这页只负责标记「存完接着导可读表」。
         mExportBoth = true;
         startExportVoice();
     }
@@ -1908,6 +1942,11 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
                 "只补齐缺失口令（保留现有，只追加新设备的）",
                 "重新生成（整表覆盖，生成前自动备份）"
         }, (d, w) -> regenerate(w == 0));
+    }
+
+    /** v569：供「更多 → 导出中心」直接调用，省得用户再在语音页里找一次导出按钮。*/
+    void exportFromCenter() {
+        pickExportFormat();
     }
 
     private void pickExportFormat() {

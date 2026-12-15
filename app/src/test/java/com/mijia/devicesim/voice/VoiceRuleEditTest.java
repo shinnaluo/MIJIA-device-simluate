@@ -169,4 +169,43 @@ public class VoiceRuleEditTest {
         String out = VoiceRuleEdit.rename(src, " 开灯 ", " switch.turn_on ", "switch.x", " 打开灯 ");
         assertEquals("打开灯", phraseOf(out, 0));
     }
+    /** v569：停用只是把 enabled 置 false，条目与参数原样留着，恢复时连键都删掉。*/
+    @Test
+    public void 停用写false_恢复删键() throws Exception {
+        String src = json("开灯|switch.turn_on|switch.x|{\"k\":1}");
+        String off = VoiceRuleEdit.setEnabled(src, "开灯", "switch.turn_on", "switch.x", false);
+        JSONObject o = new JSONObject(off);
+        JSONObject r = o.getJSONArray("rules").getJSONObject(0);
+        assertEquals(false, r.getBoolean("enabled"));
+        assertEquals("开灯", r.getString("phrase"));
+        assertEquals(1, r.getJSONObject("payload").getInt("k"));
+
+        String on = VoiceRuleEdit.setEnabled(off, "开灯", "switch.turn_on", "switch.x", true);
+        assertFalse("恢复后不该留下 enabled 键",
+                new JSONObject(on).getJSONArray("rules").getJSONObject(0).has("enabled"));
+    }
+
+    @Test
+    public void 停用状态本来就对时返回null() {
+        String src = json("开灯|switch.turn_on|switch.x|");
+        assertNull("本来就是启用，再启用没意义",
+                VoiceRuleEdit.setEnabled(src, "开灯", "switch.turn_on", "switch.x", true));
+        String off = VoiceRuleEdit.setEnabled(src, "开灯", "switch.turn_on", "switch.x", false);
+        assertNull(VoiceRuleEdit.setEnabled(off, "开灯", "switch.turn_on", "switch.x", false));
+        assertNull(VoiceRuleEdit.setEnabled(src, "关灯", "switch.turn_off", "switch.x", false));
+        assertNull(VoiceRuleEdit.setEnabled("{broken", "a", "b", "c", false));
+    }
+
+    @Test
+    public void 只停用三元组对上的那一条() throws Exception {
+        String src = json("开灯|switch.turn_on|switch.x|", "开灯|select.select_option|select.x|");
+        String out = VoiceRuleEdit.setEnabled(src, "开灯", "switch.turn_on", "switch.x", false);
+        JSONArray rules = new JSONObject(out).getJSONArray("rules");
+        assertFalse(rules.getJSONObject(0).optBoolean("enabled", true));
+        assertTrue("另一条同说法、不同服务的不该被波及",
+                rules.getJSONObject(1).optBoolean("enabled", true));
+        assertEquals(1, VoiceRuleEdit.countDisabled(out));
+        assertEquals(0, VoiceRuleEdit.countDisabled(src));
+        assertEquals(0, VoiceRuleEdit.countDisabled("{broken"));
+    }
 }

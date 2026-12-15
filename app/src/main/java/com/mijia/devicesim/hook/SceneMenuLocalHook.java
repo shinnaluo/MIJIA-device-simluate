@@ -308,7 +308,9 @@ public final class SceneMenuLocalHook {
         new AlertDialog.Builder(ctx)
                 .setTitle("重命名自动化")
                 .setView(et)
-                // 这里跑在米家进程里、用的是米家的 Context，取不到本模块的 R.string
+                // 这里跑在米家进程里、用的是米家的 Context，取不到本模块的 R.string；
+                // 但「取消」走框架资源 android.R.string.cancel，任何 Context 都能取到，
+                // 所以按钮文字仍与模块内其它弹窗一致（v569）。
                 .setPositiveButton("保存", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface d, int which) {
@@ -324,7 +326,7 @@ public final class SceneMenuLocalHook {
                         toast(v, "已重命名为「" + name + "」");
                     }
                 })
-                .setNegativeButton("取消", null)
+                .setNegativeButton(com.mijia.devicesim.ui.Ui.cancelText(ctx), null)
                 .show();
     }
 
@@ -347,7 +349,7 @@ public final class SceneMenuLocalHook {
                         toast(v, "已删除该自动化");
                     }
                 })
-                .setNegativeButton("取消", null)
+                .setNegativeButton(com.mijia.devicesim.ui.Ui.cancelText(ctx), null)
                 .show();
     }
 

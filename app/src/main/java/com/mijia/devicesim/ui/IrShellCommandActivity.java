@@ -183,8 +183,7 @@ public class IrShellCommandActivity extends CommandPage {
             everEmpty = false;
             b.tvScope.setText(getString(R.string.msg_ir_caps_got, caps.size(), IRCAP_MAX));
         } else if (everEmpty) {
-            b.tvScope.setText("抓码通道：暂无数据。LSPosed 作用域里要有「万能遥控」；"
-                    + "勾完要强制停止万能遥控再重开，旧进程不会加载新钩子。");
+            b.tvScope.setText(R.string.ir_caps_none);
         }
     }
 

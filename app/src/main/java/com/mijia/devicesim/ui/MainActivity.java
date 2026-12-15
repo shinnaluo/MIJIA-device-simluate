@@ -242,6 +242,12 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             registerForActivityResult(new ActivityResultContracts.GetContent(), this::doImport);
     private final ActivityResultLauncher<String> exportLauncher =
             registerForActivityResult(new ActivityResultContracts.CreateDocument("application/json"), this::doExport);
+    // v569：批量导出也能落到文件（与整份导出分开一条 launcher，避免共用 exportRedacted 把两种范围搞混）
+    private final ActivityResultLauncher<String> batchExportLauncher =
+            registerForActivityResult(new ActivityResultContracts.CreateDocument("application/json"), this::doBatchExport);
+    /** 批量导出的脱敏选择与选中的 did（退出多选后列表会清空，落文件时靠 did 找回这批设备）。*/
+    private boolean batchExportRedacted = true;
+    private final java.util.List<String> batchExportDids = new java.util.ArrayList<>();
     // 设备库页的 spec 导入/导出：launcher 必须挂在 Activity 上，页面通过构造注入使用
     private final ActivityResultLauncher<String> libraryImport =
             registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
@@ -692,8 +698,10 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 return;
             }
             if (which == 2) {
+                // v569：以前这里只是「跳过去看一眼」，用户选了「导出语音指令表」却一个文件都没拿到。
+                // 现在跳过去后直接把语音页的格式选择弹出来（JSON / CSV / 两个都导）。
                 showPage(BottomTabs.TAB_VOICE, true);
-                Toasts.show(this, "语音指令表在「语音」页，可逐条复制或导出");
+                if (voicePage != null) voicePage.exportFromCenter();
                 return;
             }
             Ui.list(this, "导出到哪里", new String[]{
@@ -1964,15 +1972,32 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 "继续导入", null, () -> applyMerge(planMerge(parsed, true), true), null);
     }
 
-    private void doExport(Uri uri) {
+    private void doExport(final Uri uri) {
         if (uri == null) return;
         final boolean redact = exportRedacted;
-        final String json = exportJson(redact);   // 拼装仍在主线程（只读 cfg 快照），写文件走后台
-        UiBackend.writeTextAsync(this, uri, json, ok -> {
+        // v569：拼装也挪到后台。exportJson 里是 2~3 次跨进程读附属表 + 整份 toString(2) + 脱敏正则，
+        // 以前这一段压在主线程上，设备一多，从点「保存」到弹出系统文件框之间就明显顿一下。
+        withExportJson(redact, json -> UiBackend.writeTextAsync(this, uri, json, ok -> {
             if (isFinishing() || isDestroyed()) return;
             Toasts.show(this, getString(ok ? R.string.msg_exported : R.string.msg_export_failed)
                     + (redact ? "（令牌已脱敏，分享用）" : "（完整备份）"));
-        });
+        }));
+    }
+
+    /**
+     * v569：在后台拼一份导出 JSON，回主线程交给 {@code then}。
+     *
+     * <p>整份配置导出（文件 / 剪贴板）与批量导出共用这条路径 —— 以前每处都自己
+     * {@code exportJson()} 同步跑一遍，等于把最贵的那段留在 UI 线程。</p>
+     */
+    private void withExportJson(final boolean redact, final java.util.function.Consumer<String> then) {
+        new Thread(() -> {
+            final String json = exportJson(redact);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (then != null) then.accept(json);
+            });
+        }, "config-export").start();
     }
 
     private boolean exportRedacted = true;
@@ -2065,16 +2090,13 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     }
 
     /** 直接复制到剪贴板：脱敏与否由调用方定（菜单里已经问过一遍，不再二次弹窗）。*/
-    private void copyConfig(boolean redact) {
+    private void copyConfig(final boolean redact) {
         if (cfg == null) return;
-        try {
-            String json = exportJson(redact);
-            UiKit.copy(this, json, "复制失败：没有内容", "米家设备模拟配置",
-                    "配置已复制到剪贴板（" + cfg.size() + " 台设备，"
-                            + (redact ? "令牌已脱敏" : "完整备份") + "）");
-        } catch (Throwable t) {
-            Toasts.show(this, "复制失败：" + t.getMessage());
-        }
+        final int count = cfg.size();
+        // v569：与文件导出同一条后台路径，剪贴板只负责最后的粘贴
+        withExportJson(redact, json -> UiKit.copy(this, json, "复制失败：没有内容", "米家设备模拟配置",
+                "配置已复制到剪贴板（" + count + " 台设备，"
+                        + (redact ? "令牌已脱敏" : "完整备份") + "）"));
     }
 
     /** 剪贴板导入：认出什么就直接按对应方式处理，省得用户先存文件。 */
@@ -2583,9 +2605,9 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         int visible = vis.size();
         // 有筛选/房间视图时把「看得见的几台」也写出来，别让人以为选中数算错了
         if (visible > 0 && cfg != null && visible < cfg.devices.size()) {
-            b.pageDevices.batchCount.setText("已选 " + selected.size() + " 台（当前可见 " + visible + " 台）");
+            b.pageDevices.batchCount.setText(getString(R.string.batch_selected_visible, selected.size(), visible));
         } else {
-            b.pageDevices.batchCount.setText("已选 " + selected.size() + " 台");
+            b.pageDevices.batchCount.setText(getString(R.string.batch_selected, selected.size()));
         }
         boolean all = visible > 0 && selected.containsAll(vis);
         b.pageDevices.batchAll.setText(all ? "全不选" : "全选");
@@ -2744,23 +2766,105 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         exitSelection();
     }
 
-    /** 批量导出：只导选中的设备，粘回「导入配置」即按 DID 增量合并。 */
+    /**
+     * 批量导出：只导选中的设备，粘回「导入配置」即按 DID 增量合并。
+     *
+     * <p>v569：以前这里是个「只说一次」的快捷方式 —— 直接 {@code d.toJson()} 连令牌一起塞进剪贴板，
+     * 提示还写着「（含令牌）」，既不给脱敏选择也不给文件落点；而单台导出、整份导出都会先问一句
+     * 「脱敏 / 完整」。同一批数据，三条路径三种规格，误贴一次就是一把令牌外泄。现在统一：
+     * 先问脱敏，再问落到剪贴板还是文件。</p>
+     */
     private void batchExport() {
         final List<SimDevice> list = selectedDevices();
         if (list.isEmpty()) {
             Toasts.show(this, "先勾选设备");
             return;
         }
-        try {
-            JSONArray arr = new JSONArray();
-            for (SimDevice d : list) arr.put(d.toJson());
-            JSONObject root = new JSONObject();
-            root.put("devices", arr);
-            UiKit.copy(this, root.toString(2), "导出失败：没有内容", "米家设备配置",
-                    "已复制 " + list.size() + " 台配置到剪贴板（含令牌）");
-        } catch (Throwable t) {
-            Toasts.show(this, Ui.fail(this, R.string.what_export, t.getMessage()));
+        Ui.redactChoice(this, "导出这几台：要脱敏吗？", null, redact ->
+                Ui.list(this, "导出到哪里", new String[]{
+                        "复制到剪贴板",
+                        "保存到文件"}, (d, which) -> {
+                    if (which == 0) copySelected(list, redact);
+                    else {
+                        batchExportRedacted = redact;
+                        batchExportDids.clear();
+                        for (SimDevice x : list) if (x.did != null) batchExportDids.add(x.did);
+                        batchExportLauncher.launch("mijia-devicesim-batch-" + UiBackend.stamp()
+                                + (redact ? "-shared" : "-backup") + ".json");
+                    }
+                }));
+    }
+
+    /** 后台拼这几台的 JSON，回主线程写剪贴板。*/
+    private void copySelected(final List<SimDevice> list, final boolean redact) {
+        new Thread(() -> {
+            String text = null;
+            try {
+                JSONArray arr = new JSONArray();
+                for (SimDevice d : list) {
+                    JSONObject o = d.toJson();
+                    if (redact) o.put("token", "***REDACTED***");
+                    arr.put(o);
+                }
+                JSONObject root = new JSONObject();
+                root.put("devices", arr);
+                text = root.toString(2);
+            } catch (Throwable t) {
+                android.util.Log.w("batchExport", "拼装失败", t);
+            }
+            final String payload = text;
+            final int n = list.size();
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (payload == null) {
+                    Toasts.show(this, Ui.fail(this, R.string.what_export, "拼不出 JSON，详见日志"));
+                    return;
+                }
+                UiKit.copy(this, payload, "导出失败：没有内容", "米家设备配置",
+                        "已复制 " + n + " 台配置到剪贴板" + (redact ? "（令牌已脱敏）" : "（含令牌，别外传）"));
+            });
+        }, "batch-export").start();
+    }
+
+    /** 批量导出的文件落点（selectedDevices 会随退出多选而清空，所以用 did 记住这一批）。*/
+    private void doBatchExport(final Uri uri) {
+        if (uri == null) return;
+        final boolean redact = batchExportRedacted;
+        final List<SimDevice> picked = new ArrayList<SimDevice>();
+        if (cfg != null) {
+            for (String did : batchExportDids) {
+                SimDevice d = cfg.findByDid(did);
+                if (d != null) picked.add(d);
+            }
         }
+        new Thread(() -> {
+            String text = null;
+            try {
+                JSONArray arr = new JSONArray();
+                for (SimDevice d : picked) {
+                    JSONObject o = d.toJson();
+                    if (redact) o.put("token", "***REDACTED***");
+                    arr.put(o);
+                }
+                JSONObject root = new JSONObject();
+                root.put("devices", arr);
+                text = root.toString(2);
+            } catch (Throwable t) {
+                android.util.Log.w("batchExport", "拼装失败", t);
+            }
+            final String payload = text;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (payload == null) {
+                    Toasts.show(this, Ui.fail(this, R.string.what_export, "拼不出 JSON，详见日志"));
+                    return;
+                }
+                UiBackend.writeTextAsync(this, uri, payload, ok ->
+                        Toasts.show(this, getString(ok ? R.string.msg_exported : R.string.msg_export_failed)
+                                + "（" + picked.size() + " 台"
+                                + (redact ? "，令牌已脱敏）" : "，含令牌）")));
+            });
+        }, "batch-export-file").start();
     }
 
     /** 搜索命中台数：有词时显示，没有就收起，避免"列表怎么空了"没个交代。*/

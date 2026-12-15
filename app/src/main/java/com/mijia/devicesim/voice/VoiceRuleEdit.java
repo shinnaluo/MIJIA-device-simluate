@@ -75,6 +75,47 @@ public final class VoiceRuleEdit {
         return null;
     }
 
+    /**
+     * v569：单条停用 / 恢复。停用只是把 {@code enabled} 置 false，条目和参数全部留着；
+     * 恢复时把这个键删掉，让 voice.json 保持和手写的一样干净。
+     *
+     * @return 新 JSON；找不到、状态本来就对了或 JSON 坏了都返回 null
+     */
+    public static String setEnabled(String json, String phrase, String service, String entityId,
+                                    boolean enabled) {
+        try {
+            JSONObject o = new JSONObject(json);
+            JSONArray rules = o.optJSONArray("rules");
+            if (rules == null) return null;
+            for (int i = 0; i < rules.length(); i++) {
+                JSONObject r = rules.optJSONObject(i);
+                if (!same(r, phrase, service, entityId)) continue;
+                if (r.optBoolean("enabled", true) == enabled) return null;
+                if (enabled) r.remove("enabled");
+                else r.put("enabled", false);
+                return o.toString();
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    /** v569：口令表里有几条是停用的（导出/统计用）。*/
+    public static int countDisabled(String json) {
+        try {
+            JSONArray rules = new JSONObject(json).optJSONArray("rules");
+            if (rules == null) return 0;
+            int n = 0;
+            for (int i = 0; i < rules.length(); i++) {
+                JSONObject r = rules.optJSONObject(i);
+                if (r != null && !r.optBoolean("enabled", true)) n++;
+            }
+            return n;
+        } catch (Throwable ignored) {
+            return 0;
+        }
+    }
+
     /** 新喊法是否已被同一条服务/实体用过（防止两条一模一样的口令，喊了不知道走哪条）。*/
     public static boolean duplicated(String json, String newPhrase, String service, String entityId) {
         String np = newPhrase == null ? "" : newPhrase.trim();
