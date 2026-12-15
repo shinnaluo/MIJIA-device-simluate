@@ -153,4 +153,33 @@ public class VoiceHealthTest {
         assertEquals(0, r.disabledCount);
         assertEquals(1, r.covered);
     }
+
+    /** v573：既没有 HA 目标、也没有本地转发的口令 = 失效，结论里要说清是「没有可用目标」。*/
+    @Test
+    public void danglingRuleIsCountedAndExplained() {
+        String voice = "{\"rules\":[{\"phrase\":\"打开旧灯\"}],\"generatedAt\":1000}";
+        // 不给设备：避免「设备没口令」抢先占掉结论句，这里只看失效口径。
+        VoiceHealth.Report r = VoiceHealth.check(new ArrayList<>(), voice, 1000);
+        assertEquals(1, r.dangling);
+        assertEquals(0, r.orphanDeleted);
+        assertEquals(1, r.cleanable());
+        assertTrue(r.hasIssue());
+        assertTrue(r.verdict().contains("没有可用目标"));
+        assertFalse("没有指向已删除设备，不该写已删除", r.verdict().contains("已删除"));
+    }
+
+    /** v573：两类失效并存时，清理条数 = 两者之和（与 cleanDead 返回值同口径）。*/
+    @Test
+    public void cleanableSumsBothKinds() {
+        String voice = "{\"rules\":["
+                + "{\"phrase\":\"打开旧灯\"},"
+                + "{\"phrase\":\"打开旧插座\",\"localForward\":{\"did\":\"77\"}}],"
+                + "\"generatedAt\":1000}";
+        VoiceHealth.Report r = VoiceHealth.check(new ArrayList<>(), voice, 1000);
+        assertEquals(1, r.dangling);
+        assertEquals(1, r.orphanDeleted);
+        assertEquals(2, r.cleanable());
+        assertTrue(r.verdict().contains("已删除"));
+        assertTrue(r.verdict().contains("没有可用目标"));
+    }
 }

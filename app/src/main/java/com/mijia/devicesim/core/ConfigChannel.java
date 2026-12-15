@@ -448,6 +448,15 @@ public final class ConfigChannel {
     }
 
     /**
+     * v573：只把「本进程新增的那几条」交给 Provider 合并。
+     * 老实现是「读整份 → 去重排序 → 整份写回」，每 800ms 一次、每次搬 200 条 JSON，
+     * 流水一满就等于持续写放大；追加接口把去重和截断放到 Provider 侧做，调用方只发增量。
+     */
+    public static boolean appendCallLog(Context ctx, String deltaJson) {
+        return providerPut(ctx, Consts.CALL_APPEND_CALLLOG, null, deltaJson);
+    }
+
+    /**
      * 语音本地转发命令：小爱进程写、米家进程读。
      * 单条命令 JSON（含 seq 去抖），米家侧靠 ContentObserver 监听 PATH_VOICECMD 变化即时执行。
      */

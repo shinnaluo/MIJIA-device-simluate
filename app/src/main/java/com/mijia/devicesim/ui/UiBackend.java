@@ -279,6 +279,22 @@ final class UiBackend {
         return sb.toString();
     }
 
+    /**
+     * 小爱是否装了：装了却「未生效」才是提醒勾作用域，没装就该直接说没装
+     * —— 以前两种情况共用一句「勾小爱作用域」，没装小爱的机器上等于指错方向。
+     */
+    static boolean voiceInstalled(Context ctx) {
+        if (ctx == null) return false;
+        for (String pkg : Consts.VOICE_PACKAGES) {
+            try {
+                ctx.getPackageManager().getPackageInfo(pkg, 0);
+                return true;
+            } catch (Throwable ignored) {
+            }
+        }
+        return false;
+    }
+
     /** 目标 App 是否装了：没装的话提示用户先去装米家。*/
     static boolean targetInstalled(Context ctx) {
         try {

@@ -1023,10 +1023,16 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         } else {
             sb.append("模块：").append(active ? "已生效" : "未生效");
             sb.append('\n').append("米家：").append(mijiaState);
-            sb.append('\n').append("小爱语音：").append(voiceAlive
-                    ? (voiceFreshTip ? "已重启，打开小爱即生效（已有 " + voiceN + " 条）"
-                                     : "已生效（" + voiceN + " 条）")
-                    : "未生效（勾小爱作用域）");
+            String voiceState;
+            if (voiceAlive) {
+                voiceState = voiceFreshTip ? "已重启，打开小爱即生效（已有 " + voiceN + " 条）"
+                                           : "已生效（" + voiceN + " 条）";
+            } else if (!voiceInstalledCached()) {
+                voiceState = "未生效（未安装小爱）";
+            } else {
+                voiceState = "未生效（勾小爱作用域）";
+            }
+            sb.append('\n').append("小爱语音：").append(voiceState);
         }
 
         // 第二行只剩保存时间：设备台数已经挪到下面功能栏那行，同一个数不在这儿再说一遍
@@ -1055,6 +1061,8 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     private long providerAliveAt;
     private boolean targetInstalledCache;
     private long targetInstalledAt;
+    private boolean voiceInstalledCache;
+    private long voiceInstalledAt;
     private boolean slowSignalValid;
 
     private boolean providerAliveCached() {
@@ -1065,6 +1073,15 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             slowSignalValid = true;
         }
         return providerAliveCache;
+    }
+
+    private boolean voiceInstalledCached() {
+        long now = System.currentTimeMillis();
+        if (voiceInstalledAt == 0 || now - voiceInstalledAt > SLOW_SIGNAL_TTL_MS) {
+            voiceInstalledCache = UiBackend.voiceInstalled(this);
+            voiceInstalledAt = now;
+        }
+        return voiceInstalledCache;
     }
 
     private boolean targetInstalledCached() {
@@ -1080,6 +1097,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     private void invalidateSlowSignals() {
         slowSignalValid = false;
         targetInstalledAt = 0;
+        voiceInstalledAt = 0;
         voiceCountAt = 0;
     }
 

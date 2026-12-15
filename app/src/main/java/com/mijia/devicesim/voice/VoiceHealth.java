@@ -81,7 +81,14 @@ public final class VoiceHealth {
         public String verdict() {
             if (emptyTable) return "还没有口令表";
             if (missing > 0) return "有 " + missing + " 台启用设备没有口令";
-            if (cleanable() > 0) return "表里有 " + cleanable() + " 条失效口令（清理后即可）";
+            if (cleanable() > 0) {
+                String detail = "";
+                if (orphanDeleted > 0) detail += orphanDeleted + " 条指向已删除设备";
+                if (dangling > 0) {
+                    detail += (detail.isEmpty() ? "" : "、") + dangling + " 条没有可用目标";
+                }
+                return "表里有 " + cleanable() + " 条失效口令（" + detail + "，清理后即可）";
+            }
             if (stale) return "配置改过，但启用设备都有口令（不必重生成）";
             if (unknownTime) return "旧版口令表，无法判断是否过期";
             return "与配置同步";

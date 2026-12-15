@@ -111,6 +111,8 @@ public final class Consts {
     public static final String CALL_GET_REPORT = "getReport";
     public static final String CALL_PUT_CALLLOG = "putCallLog";
     public static final String CALL_GET_CALLLOG = "getCallLog";
+    /** v573：调用流水按「增量追加」写回，Provider 侧合并去重，调用方不再整份读+整份写。*/
+    public static final String CALL_APPEND_CALLLOG = "appendCallLog";
     public static final String CALL_PUT_ROOMS = "putRooms";
     public static final String CALL_GET_ROOMS = "getRooms";
     public static final String CALL_PUT_HOMES = "putHomes";
