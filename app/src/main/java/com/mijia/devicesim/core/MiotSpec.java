@@ -428,6 +428,23 @@ public class MiotSpec {
             return Consts.propKey(siid, iid);
         }
 
+        /**
+         * 米家共享属性服务用的键：{@code prop.<siid>.<piid>}。
+         *
+         * <p>v577：首页卡片每次刷新都会对整台设备的每条属性拼一次这个键
+         * （{@code CardPropSyncHook} 的 getPropsMap 覆盖），旧实现每条每帧新分配一个字符串。
+         * 内容只跟 siid/iid 有关，算一次存下来。
+         */
+        private transient volatile String sStateKey;
+
+        public String stateKey() {
+            String k = sStateKey;
+            if (k != null) return k;
+            k = "prop." + siid + '.' + iid;
+            sStateKey = k;
+            return k;
+        }
+
         public boolean readable() {
             return access.contains("read");
         }

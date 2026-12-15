@@ -229,7 +229,8 @@ public final class Consts {
         return t.isEmpty() ? DEFAULT_ROOM : t;
     }
 
-    public static boolean isSimulatedDid(String did) {        if (did == null || did.length() != SIM_DID_LENGTH) return false;
+    public static boolean isSimulatedDid(String did) {
+        if (did == null || did.length() != SIM_DID_LENGTH) return false;
         if (did.charAt(0) != '9') return false;
         for (int i = 0; i < did.length(); i++) {
             char c = did.charAt(i);
@@ -238,8 +239,32 @@ public final class Consts {
         return true;
     }
 
+    /**
+     * v577：属性键缓存。
+     *
+     * <p>{@code propKey} 在面板读属性的热路径上被调用（每条属性每帧一次），旧实现每次
+     * 拼一个新字符串 —— 这些键只是 map 的查询键，内容在 siid/piid 范围内完全可复用。
+     * 按 siid/piid 惰性缓存，面板一屏几十条属性、几十帧下来省掉上千次分配。
+     * 越界的 siid/piid 直接走原路径拼接，不建大表。
+     */
+    private static final int KEY_CACHE_DIM = 64;
+    private static final String[][] KEY_CACHE = new String[KEY_CACHE_DIM][];
+
     public static String propKey(int siid, int piid) {
-        return siid + KEY_SEPARATOR + piid;
+        if (siid < 0 || siid >= KEY_CACHE_DIM || piid < 0 || piid >= KEY_CACHE_DIM) {
+            return siid + KEY_SEPARATOR + piid;
+        }
+        String[] row = KEY_CACHE[siid];
+        if (row == null) {
+            row = new String[KEY_CACHE_DIM];
+            KEY_CACHE[siid] = row;
+        }
+        String key = row[piid];
+        if (key == null) {
+            key = siid + KEY_SEPARATOR + piid;
+            row[piid] = key;
+        }
+        return key;
     }
 
     public static String actionKey(int siid, int aiid) {

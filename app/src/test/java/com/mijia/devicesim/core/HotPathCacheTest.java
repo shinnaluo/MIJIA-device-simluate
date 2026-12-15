@@ -181,4 +181,25 @@ public class HotPathCacheTest {
         assertFalse(connectSpec().findProp(2, 1).isConnectState());
         assertNull("没有枚举表的属性没有已连接值", connectSpec().findProp(2, 1).connectedValue());
     }
+
+    // ---------- 键字符串缓存 ----------
+
+    @Test
+    public void propKey_同一对iid返回同一个字符串实例() {
+        String a = Consts.propKey(2, 1);
+        String b = Consts.propKey(2, 1);
+        assertSame("热路径上每帧都要拼这个键，必须复用", a, b);
+        assertEquals("2:1", a);
+        assertEquals("内容按 siid:piid 拼，不能因缓存串味", "3:7", Consts.propKey(3, 7));
+        // 越界（siid/piid 超出缓存维度）仍要出正确结果，只是不复用实例
+        assertEquals("200:300", Consts.propKey(200, 300));
+    }
+
+    @Test
+    public void stateKey_米家共享状态键只拼一次() {
+        MiotSpec.Prop conn = connectSpec().findProp(3, 1);
+        String k = conn.stateKey();
+        assertSame(k, conn.stateKey());
+        assertEquals("prop.3.1", k);
+    }
 }

@@ -800,9 +800,10 @@ public final class DeviceListHook {
                 }
 
                 // 只有 getRoomList 触发时才带房间清单；getId/dids 触发传 null（HomeScope 保留旧房间）
+                // v577：原来先把房间列表序列化成 JSON 字符串再 new JSONArray 解回来，
+                // 每次家庭登记白跑一次「序列化 + 解析」；现在直接构造数组，两种输出共用同一个清洗函数。
                 Object rooms = isRoom ? param.getResult() : null;
-                String roomsStr = rooms instanceof List ? roomsJson((List<?>) rooms) : null;
-                JSONArray arr = roomsStr == null ? null : new JSONArray(roomsStr);
+                JSONArray arr = rooms instanceof List ? roomsArray((List<?>) rooms) : null;
                 HomeScope.captureHome(context(), id, name, arr);
                 sHomeBrief.put(home, new String[]{id, name == null ? "" : name});
             } catch (Throwable t) {
@@ -855,9 +856,15 @@ public final class DeviceListHook {
         }
     }
 
-    private static String roomsJson(List<?> rooms) {
+    /**
+     * 米家房间对象 → {id,name} 数组（同名房间只留第一个）。
+     *
+     * <p>v577：抽出来给两个用途共用 —— 推给模块界面要字符串（{@link #roomsJson}），
+     * 登记家庭归属要 JSONArray 本身。原来后一条路是「先序列化再解析」，纯白跑。
+     */
+    private static JSONArray roomsArray(List<?> rooms) {
+        JSONArray arr = new JSONArray();
         try {
-            JSONArray arr = new JSONArray();
             Set<String> seen = new HashSet<>();
             for (Object r : rooms) {
                 if (r == null) continue;
@@ -871,10 +878,13 @@ public final class DeviceListHook {
                 o.put("name", name);
                 arr.put(o);
             }
-            return arr.toString();
-        } catch (Throwable t) {
-            return null;
+        } catch (Throwable ignored) {
         }
+        return arr;
+    }
+
+    private static String roomsJson(List<?> rooms) {
+        return roomsArray(rooms).toString();
     }
 
     /**

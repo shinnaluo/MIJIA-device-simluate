@@ -282,12 +282,15 @@ public final class CardPropSyncHook {
                 long now = System.currentTimeMillis();
                 if (spec != null) {
                     for (MiotSpec.Prop p : spec.allProps()) {
-                        String key = PROP_PREFIX + p.siid + "." + p.iid;
+                        // v577：键与旧值时间都只取一次 —— 这段是首页卡片每次刷新的全量属性遍历，
+                        // 旧实现每条属性都新拼一个 "prop.siid.piid"，还把 entryTime 反射调了两遍。
+                        String key = p.stateKey();
                         Object stored = DeviceStateStore.read(ctx, dev, spec, p.siid, p.iid);
                         if (stored == null) continue;
                         Object old = out.get(key);
                         if (sameValue(entryValue(old), stored)) continue;
-                        Object entry = makeEntry(stored, entryTime(old) > 0 ? entryTime(old) : now);
+                        long oldTime = entryTime(old);
+                        Object entry = makeEntry(stored, oldTime > 0 ? oldTime : now);
                         if (entry != null) out.put(key, entry);
                     }
                 }
