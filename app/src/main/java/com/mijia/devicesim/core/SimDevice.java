@@ -88,7 +88,10 @@ public class SimDevice {
     public boolean hasHaMapping(String propKey) {
         if (propKey == null) return false;
         String map = extra == null ? null : extra.get("haMap");
-        if (map == null || map.trim().isEmpty()) return false;
+        // v578：原来是 {@code map.trim().isEmpty()} —— 有映射（等于每次都要走下面）+ 每次读属性
+        // 都会因为 trim() 新分配一个和原串等长的字符串。只判空串即可：全是空白的串下面
+        // 解析失败会被当成「没绑」，结论不变，还省掉每帧一次分配。
+        if (map == null || map.isEmpty()) return false;
         // v576：面板每帧每个属性都会问一次「这条属性绑没绑 HA」，旧实现每次都把整串
         // haMap 重新 new JSONArray 再线性扫一遍 —— 8 个属性 × 每秒几十帧全是重复解析。
         // 解析结果按源字符串缓存，源串变了才重解析；配置保存会重建 SimDevice，缓存随对象回收。

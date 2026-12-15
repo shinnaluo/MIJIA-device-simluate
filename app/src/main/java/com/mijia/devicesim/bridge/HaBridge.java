@@ -250,11 +250,24 @@ public final class HaBridge {
         return round ? nearest : null;
     }
 
+    /**
+     * 空串 / 全是空白的串。v578：{@code raw.trim().isEmpty()} 在「有映射」的最常见情形下
+     * 每次调用都会复制一遍整串 haMap（字符串不可变，trim 只能新建），而这里被轮询、列表、
+     * 卡片读反复调用；改成逐字符扫描，零分配。
+     */
+    private static boolean isBlank(String s) {
+        if (s == null) return true;
+        for (int i = 0; i < s.length(); i++) {
+            if (!Character.isWhitespace(s.charAt(i))) return false;
+        }
+        return true;
+    }
+
     /** 解析设备的 haMap；没有 haMap 时返回空列表，调用方回退到旧的单映射字段。*/
     private static java.util.List<Rule> rulesOf(SimDevice dev) {
         if (dev == null || dev.extra == null) return java.util.Collections.emptyList();
         String raw = dev.extra.get(K_MAP);
-        if (raw == null || raw.trim().isEmpty()) return java.util.Collections.emptyList();
+        if (isBlank(raw)) return java.util.Collections.emptyList();
         // v576：轮询回写 / 首页搜索里一台设备会连着问好几次规则，旧实现每次都把整串
         // haMap 丢给 new JSONArray + 十几个 optString 重新拼一遍 Rule 对象。
         // 按「设备实例 + 源串」缓存解析结果：配置保存会重建 SimDevice，缓存随对象回收，

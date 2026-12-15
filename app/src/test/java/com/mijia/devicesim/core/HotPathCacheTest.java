@@ -202,4 +202,19 @@ public class HotPathCacheTest {
         assertSame(k, conn.stateKey());
         assertEquals("prop.3.1", k);
     }
+
+    @Test
+    public void 属性判定结论缓存后仍然准确() {
+        // 连接态：一次判定之后重复问，结论不变（v578 起是布尔缓存）
+        MiotSpec.Prop conn = connectSpec().findProp(3, 1);
+        for (int i = 0; i < 10; i++) {
+            assertTrue(conn.isConnectState());
+            assertFalse("连接态不是电量", conn.isBatteryLevel());
+            assertFalse("连接态不是同步态", conn.isSyncState());
+        }
+        MiotSpec.Prop temp = connectSpec().findProp(2, 1);
+        assertFalse(temp.isConnectState());
+        assertFalse(temp.isBatteryLevel());
+        assertFalse(temp.isSyncState());
+    }
 }

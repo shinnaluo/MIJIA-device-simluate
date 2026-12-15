@@ -389,6 +389,17 @@ public class MiotSpec {
             return t;
         }
 
+        /**
+         * v578：三个「按 type 判断是什么属性」的结论缓存。
+         *
+         * <p>面板每读一条属性都会问一遍「是不是电量 / 连接态 / 同步态」，每个判断是 2~6 次
+         * {@code String.contains}；一台设备几十条属性、每帧一轮，等于每秒几千次字符串扫描。
+         * type 在解析后不再变，结论算一次存下来。
+         */
+        private transient volatile Boolean sBatteryLevel;
+        private transient volatile Boolean sConnectState;
+        private transient volatile Boolean sSyncState;
+
         /** connectedValue() 的结果：枚举名匹配要遍历 value-list 并拼字符串，算一次即可。*/
         private transient volatile Object sConnectedValue;
         private transient volatile boolean sConnectedResolved;
@@ -479,11 +490,14 @@ public class MiotSpec {
          * 否则页面会顶一条「门锁电量不足」，添加用户/录入凭据整条链路直接被拦。
          */
         public boolean isBatteryLevel() {
-            if (type == null) return false;
-            String t = lowerType();
-            return t.contains(":battery-level")
-                    || t.contains(":lithium-battery")
-                    || t.contains(":dry-battery");
+            Boolean cached = sBatteryLevel;
+            if (cached != null) return cached;
+            boolean v = type != null && (
+                    lowerType().contains(":battery-level")
+                    || lowerType().contains(":lithium-battery")
+                    || lowerType().contains(":dry-battery"));
+            sBatteryLevel = v;
+            return v;
         }
 
         /**
@@ -501,14 +515,20 @@ public class MiotSpec {
          * 本地音乐/同步卡片一起灰。并入同一判定，任何带 wifi-state 的在线模拟设备都受益。
          */
         public boolean isConnectState() {
-            if (type == null) return false;
-            String t = lowerType();
-            return t.contains(":connect-state")
-                    || t.contains(":connect_state")
-                    || t.contains(":bluetooth-connected")
-                    || t.contains(":ble-connected")
-                    || t.contains(":wifi-state")
-                    || t.contains(":wifi_state");
+            Boolean cached = sConnectState;
+            if (cached != null) return cached;
+            boolean v = false;
+            if (type != null) {
+                String t = lowerType();
+                v = t.contains(":connect-state")
+                        || t.contains(":connect_state")
+                        || t.contains(":bluetooth-connected")
+                        || t.contains(":ble-connected")
+                        || t.contains(":wifi-state")
+                        || t.contains(":wifi_state");
+            }
+            sConnectState = v;
+            return v;
         }
 
         /**
@@ -556,8 +576,11 @@ public class MiotSpec {
          * 未配 HA 映射时由 {@link DeviceStateStore#read} 强制回 Idle。
          */
         public boolean isSyncState() {
-            if (type == null) return false;
-            return lowerType().contains(":sync-state");
+            Boolean cached = sSyncState;
+            if (cached != null) return cached;
+            boolean v = type != null && lowerType().contains(":sync-state");
+            sSyncState = v;
+            return v;
         }
 
         /**
