@@ -211,7 +211,7 @@ public final class DeviceActions {
                     "已复制「" + (d.name == null || d.name.isEmpty() ? d.model : d.name)
                             + "」配置" + (redact ? "（令牌已脱敏）" : "（完整）"));
         } catch (Throwable t) {
-            Toasts.show(act, "复制失败：" + t.getMessage());
+            Toasts.show(act, Ui.fail(act, R.string.what_copy, t.getMessage()));
         }
     }
 

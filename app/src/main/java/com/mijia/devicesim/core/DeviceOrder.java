@@ -194,6 +194,18 @@ public final class DeviceOrder {
      * 未登记的家庭/房间排已知的后面：它们的顺序本来就没有权威来源，别抢占已登记的位置。
      */
     public static Comparator<SimDevice> comparator(final Layout layout) {
+        return comparator(layout, true);
+    }
+
+    /**
+     * v568：可按需忽略置顶。
+     *
+     * <p>首页房间视图拿这个 comparator 排序，<b>顺带决定分组先后</b>。置顶设备若无条件排最前，
+     * 它所在的那个房间会整组提前到别的房间前面，组内也会被打乱 —— 和房间视图「跟米家一致、
+     * 组内保持底层顺序」的说法直接冲突。所以房间视图传 {@code pinnedFirst = false}：
+     * 置顶只影响设备视图的顺序。</p>
+     */
+    public static Comparator<SimDevice> comparator(final Layout layout, final boolean pinnedFirst) {
         final Layout l = layout == null ? new Layout() : layout;
         final Collator coll = Collator.getInstance(Locale.CHINA);
         coll.setStrength(Collator.PRIMARY);
@@ -201,8 +213,9 @@ public final class DeviceOrder {
             @Override
             public int compare(SimDevice a, SimDevice b) {
                 if (a == b) return 0;
-                // v562：置顶的设备在房间视图里也排本组最前，否则「置顶」换个视图就失效
-                if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
+                // v562：置顶的设备在设备视图里排最前，否则「置顶」换个排序就失效
+                // v568：房间视图传 pinnedFirst = false，理由见上面那个重载的注释
+                if (pinnedFirst && a.pinned != b.pinned) return a.pinned ? -1 : 1;
                 int ha = l.homeRank(a.homeId);
                 int hb = l.homeRank(b.homeId);
                 if (ha != hb) return ha < hb ? -1 : 1;

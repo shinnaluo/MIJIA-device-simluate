@@ -266,7 +266,7 @@ public final class HealthCheck {
         // ⑧ 钩子报告里有没有 FAIL（黄色 SKIP 是版本自适应正常现象，不算病）
         JSONObject report = UiBackend.hostReport(ctx);
         if (report == null) {
-            r.checks.add(new Check(WARN, "钩子报告", "米家还没上报，重启米家后再体检。", "debug"));
+            r.checks.add(new Check(WARN, "钩子报告", "米家还没上报。去「更多」点「重启作用域」后回米家里点开一台假设备，再回来体检。", "debug"));
         } else {
             int fails = 0;
             JSONArray rows = report.optJSONArray("rows");

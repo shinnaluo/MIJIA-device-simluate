@@ -951,7 +951,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         } else if (noHa > 0 && ok == 0) {
             verdict = "✗ 口令命中了，但小爱进程读不到 HA 配置（" + noHa + " 次「未配置 HA」）。"
                     + "本版已修复：VoiceBridge 改为走 Provider 读取 HA 地址。请覆盖安装后，"
-                    + "去底部「更多」点一次「重启小爱」再测。";
+                    + "重新覆盖安装后，去底部「更多」点一次「重启作用域」再测（它会把小爱一起停掉）。";
             color = C_WARN;
         } else if (ok > 0) {
             verdict = "✓ 已成功下发 HA " + ok + " 次。若设备没反应，去 HA 看实体状态和 HA 连接设置。";
@@ -1144,7 +1144,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         mDefaultsEditing = false;
         Toasts.show(this, ok
                         ? "默认指令已保存" + (missing > 0 ? "（" + missing + " 条目标不在口令表里，将不生效）" : "")
-                        : "保存失败（配置未就绪）");
+                        : Ui.fail(this, R.string.what_save, R.string.fail_not_ready));
         if (ok) render();
     }
 
@@ -1330,7 +1330,8 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
     private void persistAliases(Map<String, List<String>> aliases) {
         boolean ok = VoiceRuleStore.saveAliases(this, aliases);
         mAliasEditing = false;
-        Toasts.show(this, ok ? "别名已保存，对小爱喊一次试试" : "保存失败（配置未就绪）");
+        Toasts.show(this, ok ? "别名已保存，对小爱喊一次试试"
+                : Ui.fail(this, R.string.what_save, R.string.fail_not_ready));
         if (ok) render();
     }
 
@@ -1367,14 +1368,24 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
     }
 
     private void startExportVoice() {
-        String json = currentVoiceJson();
-        if (json == null || json.trim().isEmpty()) {
-            Toasts.show(this, "还没有指令表，先点「生成语音指令表」");
-            return;
-        }
-        mPendingVoiceJson = json;
-        // v535：与可读表导出共用「另存为」窗口逻辑，两处原来逐行重复
-        if (!startSafExport(REQ_EXPORT_VOICE, "application/json", ".json")) mPendingVoiceJson = null;
+        // v568：读 voice.json 走的是「root 文件 → Provider → 镜像」三跳，Provider 那一跳可能阻塞；
+        // 以前整段在主线程，规则一多（几百条）点导出就卡一下。现在读和解析都在后台，
+        // 只有「弹另存为窗口」必须回主线程。
+        new Thread(() -> {
+            final String json = currentVoiceJson();
+            host.runOnUiThread(() -> {
+                if (host.isFinishing() || host.isDestroyed()) return;
+                if (json == null || json.trim().isEmpty()) {
+                    Toasts.show(this, "还没有指令表，先点「生成语音指令表」");
+                    return;
+                }
+                mPendingVoiceJson = json;
+                // v535：与可读表导出共用「另存为」窗口逻辑，两处原来逐行重复
+                if (!startSafExport(REQ_EXPORT_VOICE, "application/json", ".json")) {
+                    mPendingVoiceJson = null;
+                }
+            });
+        }, "voice-json-read").start();
     }
 
     /**
@@ -1383,20 +1394,33 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
      * 带 BOM，中文不乱码。
      */
     private void startExportCsv() {
-        String json = currentVoiceJson();
-        if (json == null || json.trim().isEmpty()) {
-            Toasts.show(this, "还没有指令表，先点「生成语音指令表」");
-            return;
-        }
-        String csv;
-        try {
-            csv = buildCsv(json);
-        } catch (Throwable t) {
-            Toasts.show(this, "生成表格失败：" + t.getMessage());
-            return;
-        }
-        mPendingVoiceCsv = csv;
-        if (!startSafExport(REQ_EXPORT_CSV, "text/csv", ".csv")) mPendingVoiceCsv = null;
+        // v568：读 voice.json + 摊成 CSV 都是 CPU/IO 活（几百条规则时明显），整体挪后台。
+        new Thread(() -> {
+            final String json = currentVoiceJson();
+            String csv = null;
+            String err = null;
+            if (json == null || json.trim().isEmpty()) {
+                err = "";
+            } else {
+                try {
+                    csv = buildCsv(json);
+                } catch (Throwable t) {
+                    err = t.getMessage() == null ? t.toString() : t.getMessage();
+                }
+            }
+            final String fCsv = csv;
+            final String fErr = err;
+            host.runOnUiThread(() -> {
+                if (host.isFinishing() || host.isDestroyed()) return;
+                if (fErr != null) {
+                    if (fErr.isEmpty()) Toasts.show(this, "还没有指令表，先点「生成语音指令表」");
+                    else Toasts.show(this, "生成表格失败：" + fErr);
+                    return;
+                }
+                mPendingVoiceCsv = fCsv;
+                if (!startSafExport(REQ_EXPORT_CSV, "text/csv", ".csv")) mPendingVoiceCsv = null;
+            });
+        }, "voice-csv").start();
     }
 
     /** v535：两个导出共用的「另存为」窗口；返回 false 表示窗口没打开（调用方清掉待写内容）。*/
@@ -1633,7 +1657,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         try {
             json = applyRows(oldJson, rows, bad);
         } catch (Throwable t) {
-            Toasts.show(this, "生成配置失败：" + t.getMessage());
+            Toasts.show(this, Ui.fail(this, R.string.what_generate, t.getMessage()));
             return;
         }
         if (!saveImportBackup(oldJson)) {
@@ -1646,7 +1670,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
     private void applyImportCsv(String json, int n, int skipped, final Runnable after) {
         boolean ok = VoiceRuleStore.write(this, json);
         if (!ok) {
-            Toasts.show(this, "导入失败：配置未就绪");
+            Toasts.show(this, Ui.fail(this, R.string.what_import, R.string.fail_not_ready));
             if (after != null) after.run();
             return;
         }
@@ -1758,7 +1782,8 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
                     Toasts.show(this, ok ? "指令表已导出，接着选可读表的保存位置" : "指令表导出失败，跳过可读表");
                     if (ok) startExportCsv();
                 } else {
-                    Toasts.show(this, ok ? "指令表已导出，可发给别人改" : "导出失败：写不进这个位置");
+                    Toasts.show(this, ok ? "指令表已导出，可发给别人改"
+                            : Ui.fail(this, R.string.what_export, R.string.fail_write));
                 }
             });
         } else if (requestCode == REQ_EXPORT_CSV) {
@@ -1766,7 +1791,8 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
             mPendingVoiceCsv = null;
             if (csv == null) return;
             UiBackend.writeTextAsync(this, uri, csv, ok ->
-                    Toasts.show(this, ok ? "可读表已导出，用 Excel/WPS 打开即可" : "导出失败：写不进这个位置"));
+                    Toasts.show(this, ok ? "可读表已导出，用 Excel/WPS 打开即可"
+                            : Ui.fail(this, R.string.what_export, R.string.fail_write)));
         } else if (requestCode == REQ_IMPORT_VOICE) {
             // v565：与批量导入同一条读法（后台 + 上限）
             UiBackend.readImportText(this, uri, UiBackend.IMPORT_MAX_BYTES,
@@ -1953,7 +1979,8 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
                         + "\n\n只留一步：撤销之后这次改动本身也会一起没了，没法再退回现在这张。",
                 "撤销", () -> {
                     boolean ok = VoiceRuleStore.undoLast(this);
-                    Toasts.show(this, ok ? "已撤销到 " + label + " 之前" : "撤销失败：没有可回退的快照或配置未就绪");
+                    Toasts.show(this, ok ? "已撤销到 " + label + " 之前"
+                    : Ui.fail(this, R.string.what_undo, "没有可回退的快照，或配置还没载入完"));
                     render();
                 });
     }
@@ -1992,7 +2019,8 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
     /** v545：确认后整表回退（原样保留备份写入、提示与刷新，只是从对话框回调里搬出来）。*/
     private void doRestoreBackup(String json, String label) {
         boolean ok = VoiceRuleStore.write(this, json);
-        Toasts.show(this, ok ? "已回退：" + label : "回退失败：配置未就绪");
+        Toasts.show(this, ok ? "已回退：" + label
+                : Ui.fail(this, R.string.what_rollback, R.string.fail_not_ready));
         if (ok) {
             VoiceRuleStore.notifyChanged(this);
             render();
@@ -2023,9 +2051,9 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
             mUi.post(() -> {
                 String msg = count > 0
                         ? (merge ? "已补齐，共 " + count + " 条口令" : "已生成 " + count + " 条口令")
-                        : (count == -1 ? "生成失败：配置未就绪"
-                        : count == -3 ? "生成失败：内部错误，详见日志"
-                        : "生成失败：没有设备配置");
+                        : (count == -1 ? Ui.fail(this, R.string.what_generate, R.string.fail_not_ready)
+                        : count == -3 ? Ui.fail(this, R.string.what_generate, "内部错误，详见日志")
+                        : Ui.fail(this, R.string.what_generate, "没有设备配置"));
                 StringBuilder conflicts = new StringBuilder();
                 StringBuilder fixedUp = new StringBuilder();
                 StringBuilder selfNote = new StringBuilder();

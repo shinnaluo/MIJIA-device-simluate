@@ -382,20 +382,6 @@ final class UiBackend {
         return "文件太大（超过 " + mb + "MB），先确认有没有选错文件";
     }
 
-    static String readText(Context ctx, Uri uri) {
-        if (ctx == null || uri == null) return null;
-        try (InputStream in = ctx.getContentResolver().openInputStream(uri);
-             ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
-            if (in == null) return null;
-            byte[] buf = new byte[16384];
-            int n;
-            while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
-            return new String(bos.toByteArray(), UTF8);
-        } catch (Throwable t) {
-            return null;
-        }
-    }
-
     /** 导出文件名带上时间，省得每次覆盖。*/
     static String stamp() {
         return TimeFmt.stamp(System.currentTimeMillis());

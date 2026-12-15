@@ -564,7 +564,7 @@ public class HaOverviewActivity extends SimActivity {
             // 保存失败就把内存里的覆盖还原，避免界面显示已复制、实际没落库
             UiBackend.revert(this);
             copyUndo.clear();
-            Toasts.show(this, "保存失败，没有覆盖");
+            Toasts.show(this, Ui.saveFail(this, com.mijia.devicesim.R.string.what_save));
             return;
         }
         ConfigChannel.notifyConfigChanged(this);
@@ -583,7 +583,8 @@ public class HaOverviewActivity extends SimActivity {
         boolean saved = UiBackend.save(this, cfg);
         if (!saved) UiBackend.revert(this);
         copyUndo.clear();
-        Toasts.show(this, saved ? "已撤销上次批量复制" : "撤销保存失败");
+        Toasts.show(this, saved ? "已撤销上次批量复制"
+                : Ui.fail(this, com.mijia.devicesim.R.string.what_undo, com.mijia.devicesim.R.string.fail_channel));
         reload();
     }
 

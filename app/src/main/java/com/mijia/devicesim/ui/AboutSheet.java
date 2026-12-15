@@ -163,7 +163,7 @@ public final class AboutSheet {
         } catch (Exception ex) {
             Log.w("打不开链接，改为复制：" + ex);
             if (fallbackMsg == 0) {
-                Toasts.show(act, "没有可打开链接的应用");
+                Toasts.show(act, R.string.msg_open_url_none);
                 return;
             }
             UiKit.copy(act, target, "没有可复制的链接", "GitHub", act.getString(fallbackMsg));

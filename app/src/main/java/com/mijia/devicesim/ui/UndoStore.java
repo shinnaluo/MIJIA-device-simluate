@@ -48,7 +48,11 @@ final class UndoStore {
 
     private static final String PREFS = "undo_stack";
     private static final String KEY = "steps";
-    /** 落盘步数上限。*/
+    /** 落盘步数上限。
+     *
+     *  <p>v568：故意比 {@link MainActivity#UNDO_DEPTH} 小 —— 内存里能退 5 步，但写盘的只有
+     *  最近 2 步（每步含整表 order，设备多时一个就上百 KB）。启动恢复后再压栈，超出的部分
+     *  本来就到不了栈顶，写多了只是白占 prefs。</p>*/
     static final int PERSIST_DEPTH = 2;
     /** 单个快照超过这个体积就不落盘（设备特别多时，宁可不持久化也不写一堆字节）。*/
     private static final int MAX_BYTES = 512 * 1024;
@@ -278,8 +282,8 @@ final class UndoStore {
      * SharedPreferences，首页 onResume 时收进撤销栈 —— 用的还是同一条 {@code doUndo()}。</p>
      */
     private static final String KEY_PENDING = "pending";
-    /** 最多攒三步：再多就超出撤销栈本身的意义了。*/
-    private static final int PENDING_DEPTH = 3;
+    /** 最多攒几步：不能超过撤销栈本身的上限，否则交接过来的步骤压栈时会被直接丢弃。*/
+    private static final int PENDING_DEPTH = Math.min(3, MainActivity.UNDO_DEPTH);
 
     static void savePending(Context ctx, MainActivity.BatchUndo u, String gen) {
         if (ctx == null || u == null || u.isEmpty()) return;

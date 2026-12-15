@@ -154,8 +154,14 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
      * 每撤销一步自动把下一步的文案顶到撤销条上。
      */
     private final java.util.ArrayDeque<BatchUndo> undoStack = new java.util.ArrayDeque<>();
-    /** 撤销最多能退几步；再深的就直接走「恢复上一版配置」。*/
-    private static final int UNDO_DEPTH = 5;
+    /**
+     * 撤销最多能退几步；再深的就直接走「恢复上一版配置」。
+     *
+     * <p>v568：这个数是撤销栈的<b>唯一上限</b>，{@link UndoStore} 的落盘深度
+     * （{@code PERSIST_DEPTH}）和详情页交接深度（{@code PENDING_DEPTH}）都得跟着它走 ——
+     * 以前三处各写一个魔数（5 / 2 / 3），改上限时只看得到这一处，另外两处就成了暗雷。</p>
+     */
+    static final int UNDO_DEPTH = 5;
     /** 撤销条里这几步是上次进程落盘的（只有最近两步），文案要说明，别让人以为能退 5 步。*/
     private boolean undoRestoredFromDisk;
     /** 一次拖拽开始前的设备顺序；松手时和当前顺序比对，变了就给一条撤销。*/
@@ -878,7 +884,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     private void syncDeleteRemoved(java.util.List<SimDevice> hits) {
         if (cfg == null || hits == null || hits.isEmpty()) return;
         if (DeviceActions.deleteMany(this, cfg, hits) == null) {
-            Toasts.show(this, "同步删除失败：配置通道不可用");
+            Toasts.show(this, Ui.fail(this, R.string.what_delete, R.string.fail_channel));
             return;
         }
         applyHomeRoomOrder();
@@ -1205,7 +1211,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 getString(R.string.action_delete), () -> {
                     DeviceActions.DeleteReceipt receipt = DeviceActions.delete(this, cfg, d);
                     if (receipt == null) {
-                        Toasts.show(this, "保存失败，设备没有真正删掉（配置通道不可用）");
+                        Toasts.show(this, Ui.saveFail(this, R.string.what_delete));
                         return;
                     }
                     if (d.did != null && d.did.equals(pendingBlankDid)) pendingBlankDid = null;
@@ -1814,7 +1820,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 "恢复", () -> {
                     int n = com.mijia.devicesim.core.ConfigRepository.restoreBackupFile(this, file);
                     if (n < 0) {
-                        Toasts.show(this, "恢复失败：读不到备份或配置通道不可用");
+                        Toasts.show(this, Ui.fail(this, R.string.what_restore, "读不到备份，或配置通道不可用"));
                         return;
                     }
                     loadAndRefresh();
@@ -2534,7 +2540,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                     if (ok) {
                         afterEdit("「" + from + "」的 " + cnt + " 台已改到「" + to + "」");
                     } else {
-                        Toasts.show(this, "保存失败，房间名没有改");
+                        Toasts.show(this, Ui.saveFail(this, R.string.what_room));
                     }
                 })
                 .setNegativeButton(Ui.cancelText(this), null)
@@ -2626,7 +2632,9 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                     if (ok) {
                         afterEdit("已把 " + list.size() + " 台改到「" + room + "」");
                     } else {
-                        Toasts.show(this, "保存失败，房间没有改（检查存储权限）");
+                        // v568：模块只有 INTERNET / TRANSMIT_IR，从来没有存储权限，以前那句「检查存储权限」
+                        // 把人指去一个根本不存在的开关上。真实原因就是配置写不进去。
+                        Toasts.show(this, Ui.saveFail(this, R.string.what_room));
                     }
                     exitSelection();
                 });
@@ -2675,7 +2683,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                         showUndoBar();
                         afterEdit("已把 " + list.size() + " 台改成「" + model + "」");
                     } else {
-                        Toasts.show(this, "保存失败，型号没有改（检查存储权限）");
+                        Toasts.show(this, Ui.saveFail(this, R.string.what_model));
                     }
                     exitSelection();
                 });
@@ -2731,7 +2739,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         if (ok) {
             afterEdit("已" + (on ? "启用" : "停用") + " " + list.size() + " 台");
         } else {
-            Toasts.show(this, "保存失败，启用状态没有改");
+            Toasts.show(this, Ui.saveFail(this, R.string.what_enable));
         }
         exitSelection();
     }
@@ -2751,7 +2759,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             UiKit.copy(this, root.toString(2), "导出失败：没有内容", "米家设备配置",
                     "已复制 " + list.size() + " 台配置到剪贴板（含令牌）");
         } catch (Throwable t) {
-            Toasts.show(this, "导出失败：" + t.getMessage());
+            Toasts.show(this, Ui.fail(this, R.string.what_export, t.getMessage()));
         }
     }
 
@@ -2846,7 +2854,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                     List<DeviceActions.DeleteReceipt> receipts =
                             DeviceActions.deleteMany(this, cfg, list);
                     if (receipts == null || receipts.isEmpty()) {
-                        Toasts.show(this, "保存失败，设备没有删（配置通道不可用）");
+                        Toasts.show(this, Ui.saveFail(this, R.string.what_delete));
                         exitSelection();
                         return;
                     }
@@ -2926,7 +2934,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         int rest = undoStack.size() - 1;
         b.pageDevices.undoText.setText("刚改了：" + top.label
                 + (rest > 0 ? "（还能再退 " + rest + " 步）" : "")
-                + (undoRestoredFromDisk ? "（重启后仅保留最近两步）" : "")
+                + (undoRestoredFromDisk ? "（重启后仅保留最近 " + UndoStore.PERSIST_DEPTH + " 步）" : "")
                 + "　点右边可还原");
         b.pageDevices.undoBar.setVisibility(View.VISIBLE);
     }
@@ -3048,7 +3056,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     private void undoImport(BatchUndo u) {
         SimConfig snap = SimConfig.parse(u.restoreJson);
         if (snap == null) {
-            Toasts.show(this, "撤销失败：导入前的快照读不出来");
+            Toasts.show(this, Ui.fail(this, R.string.what_undo, "导入前的快照读不出来"));
             showUndoBar();
             return;
         }
@@ -3148,9 +3156,12 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                     // 房间视图：先按家庭分组、再按房间分组，和底层顺序用同一套依据
                     // （homes.json 里米家自己的家庭/房间顺序）。两个家庭的同名房间不会被
                     // 并成一组——并了以后「整组选中 / 整组改名」就会跨家庭误伤。
+                    // v568：排序<b>不认置顶</b>。这里的顺序同时决定分组先后，置顶设备若排最前，
+                    // 它所在的房间会整组被提到别的房间前面，组内也会被顶乱 —— 和「组内跟米家一致」
+                    // 冲突。置顶只在设备视图生效。
                     List<SimDevice> visible = new ArrayList<SimDevice>();
                     for (SimDevice d : cfg.devices) if (matches(d)) visible.add(d);
-                    Collections.sort(visible, DeviceOrder.comparator(orderLayout));
+                    Collections.sort(visible, DeviceOrder.comparator(orderLayout, false));
 
                     // 只看得见一个家庭时组头不写家庭名，免得每行都拖一句「我的家 · 」
                     Set<String> homesSeen = new HashSet<String>();

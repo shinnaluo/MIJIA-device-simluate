@@ -103,6 +103,39 @@ public final class Ui {
     }
 
     /**
+     * v568：所有「没做成」的提示统一走这里，格式固定为<b>{动作}失败：{原因}</b>。
+     *
+     * <p>以前同一个原因有十几种说法：「保存失败，房间没有改（检查存储权限）」「保存失败（配置未就绪）」
+     * 「保存失败，没有覆盖」「克隆失败：配置写不进去」……用户看不出这些其实是同一件事，
+     * 也看不出该去修什么。现在只保留一套原因词（见 {@code fail_*} 资源），动作词也走资源。</p>
+     */
+    public static String fail(Context ctx, int actionRes, int reasonRes) {
+        if (ctx == null) return "";
+        return ctx.getString(com.mijia.devicesim.R.string.fail_format,
+                ctx.getString(actionRes), ctx.getString(reasonRes));
+    }
+
+    /** 同上，原因是一段现成的文本（异常 message、具体数字等）。*/
+    public static String fail(Context ctx, int actionRes, CharSequence reason) {
+        if (ctx == null) return "";
+        String r = reason == null || reason.length() == 0
+                ? ctx.getString(com.mijia.devicesim.R.string.fail_unknown)
+                : reason.toString();
+        return ctx.getString(com.mijia.devicesim.R.string.fail_format,
+                ctx.getString(actionRes), r);
+    }
+
+    /**
+     * 「写不进配置」的快捷口径：本地已经改过、但持久化失败，等于这次操作没生效。
+     *
+     * <p>注意措辞只说「配置通道不可用」——模块只申请了 INTERNET / TRANSMIT_IR，
+     * 从来没有存储权限，以前让人「检查存储权限」是彻底指错方向。</p>
+     */
+    public static String saveFail(Context ctx, int actionRes) {
+        return fail(ctx, actionRes, com.mijia.devicesim.R.string.fail_channel);
+    }
+
+    /**
      * 页面里的「玻璃卡」容器（v529 收口）。
      *
      * <p>体检页和语音页各自写了一份一模一样的：{@code bg_glass_card_faint} 底、

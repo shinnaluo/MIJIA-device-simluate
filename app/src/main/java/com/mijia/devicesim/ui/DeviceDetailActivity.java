@@ -324,7 +324,7 @@ public class DeviceDetailActivity extends SimActivity {
             statusFilling = true;
             b.statusEnable.setChecked(before);
             statusFilling = false;
-            Toasts.show(this, "保存失败，启用状态没有改");
+            Toasts.show(this, Ui.saveFail(this, R.string.what_enable));
             return;
         }
         ConfigChannel.notifyConfigChanged(this);
@@ -437,7 +437,7 @@ public class DeviceDetailActivity extends SimActivity {
                 if (readOnly) return;
                 boolean ok = StateBridge.writeProp(this, statusDevice.did, prop.key(), value);
                 if (!ok) {
-                    Toasts.show(this, "写回失败，检查米家进程是否在跑");
+                    Toasts.show(this, Ui.fail(this, R.string.what_writeback, R.string.msg_writeback_fail));
                     return;
                 }
                 if (rowRef[0] != null) {
@@ -463,7 +463,7 @@ public class DeviceDetailActivity extends SimActivity {
         SimConfig cfg = UiBackend.config();
         final SimDevice dev = cfg == null ? null : cfg.findByDid(did);
         if (dev == null) {
-            Toasts.show(this, "这台设备已不在配置里");
+            Toasts.show(this, R.string.msg_device_gone);
             return;
         }
         // v566：顺序照抄首页行菜单的交集（置顶 → 导出 → 历史 → 重置 → 删除）。
@@ -570,7 +570,7 @@ public class DeviceDetailActivity extends SimActivity {
         SimConfig cfg = UiBackend.config();
         final SimDevice dev = cfg == null ? null : cfg.findByDid(did);
         if (dev == null) {
-            Toasts.show(this, "这台设备已不在配置里");
+            Toasts.show(this, R.string.msg_device_gone);
             return;
         }
         Ui.list(this, "复制「" + SimDevice.plainName(dev.name, dev.model) + "」到…",
@@ -593,7 +593,7 @@ public class DeviceDetailActivity extends SimActivity {
         SimConfig cfg = UiBackend.config();
         SimDevice src = cfg == null ? null : cfg.findByDid(did);
         if (src == null) {
-            Toasts.show(this, "这台设备已不在配置里");
+            Toasts.show(this, R.string.msg_device_gone);
             return;
         }
         CloneDeviceDialog.show(this, cfg, src, created -> {
@@ -613,7 +613,7 @@ public class DeviceDetailActivity extends SimActivity {
         SimConfig cfg = UiBackend.config();
         SimDevice src = cfg == null ? null : cfg.findByDid(did);
         if (src == null) {
-            Toasts.show(this, "这台设备已不在配置里");
+            Toasts.show(this, R.string.msg_device_gone);
             return;
         }
         // v566：文案与首页共用一份（DeviceActions.deleteConfirmText），不再各写一段
@@ -622,7 +622,7 @@ public class DeviceDetailActivity extends SimActivity {
                 getString(R.string.action_delete), null, () -> {
                     DeviceActions.DeleteReceipt receipt = DeviceActions.delete(this, cfg, src);
                     if (receipt == null) {
-                        Toasts.show(this, "删除失败：配置写不进去");
+                        Toasts.show(this, Ui.saveFail(this, R.string.what_delete));
                         return;
                     }
                     Intent data = new Intent();
