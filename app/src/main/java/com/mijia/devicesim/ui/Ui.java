@@ -300,6 +300,26 @@ public final class Ui {
     }
 
     /**
+     * v563：导出前的「要不要脱敏」只留一个实现。
+     *
+     * <p>以前首页用 AlertDialog（推荐项在正位）、详情页用列表（「完整」排在第一个），
+     * 同一个问题两套按钮顺序，点错一次就把带令牌的配置发出去了。统一成一份：
+     * 列表第一项永远是「脱敏」。</p>
+     *
+     * @param then true = 脱敏，false = 完整
+     */
+    public static void redactChoice(android.content.Context ctx,
+                                    java.util.function.Consumer<Boolean> then) {
+        list(ctx, "导出配置：要脱敏吗？",
+                "脱敏（推荐分享）：HA 令牌、设备 token 打码成 ***，发给别人求助不会泄露密钥。\n\n"
+                        + "完整（自己备份）：保留令牌，恢复时不用重新填，但别外传。",
+                new CharSequence[]{"脱敏（分享用）", "完整（备份用）"},
+                (d, which) -> {
+                    if (then != null) then.accept(which == 0);
+                });
+    }
+
+    /**
      * v548：筛选胶囊的唯一工厂。首页分段控件、映射总览、编辑页原先各写一份，
      * 字号 12/13sp、高度 30/32dp、未选中底色也不一样；现在尺寸与皮肤只在这里定。
      *

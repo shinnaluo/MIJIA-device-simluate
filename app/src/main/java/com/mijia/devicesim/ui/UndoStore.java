@@ -14,9 +14,12 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * v562：把首页「撤销」栈落到磁盘上。
@@ -32,6 +35,11 @@ import java.util.Map;
  *
  * <p>序列化只依赖 did 与字段快照，不存对象引用：读回来照旧按 did 定位，和内存里的撤销
  * 走完全同一条 {@code doUndo()} 路径。</p>
+ *
+ * <p>v563 补两件事：<b>世代校验</b>（落盘时记下配置的指纹，冷启动读回时对不上就把「整表顺序」
+ * 这类快照丢掉，只留按 did 回填的部分，免得用旧快照覆盖进程死后的改动）与<b>后台序列化</b>
+ * （每次 pushUndo 都会把最近两步重写一遍，含整表 order，设备多时是几十上百 KB 的活，
+ * 不该压在一次拖拽松手的帧上）。</p>
  */
 final class UndoStore {
 
@@ -45,10 +53,35 @@ final class UndoStore {
     /** 单个快照超过这个体积就不落盘（设备特别多时，宁可不持久化也不写一堆字节）。*/
     private static final int MAX_BYTES = 512 * 1024;
 
+    /** 写盘（含序列化）都在这个线程上做，调用方只负责把最近两步的引用抄过来。*/
+    private static final ExecutorService WRITE_EXEC = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "undo-store");
+        t.setDaemon(true);
+        return t;
+    });
+
+    /**
+     * 配置「世代」指纹：设备数 + did 集合的摘要。
+     *
+     * <p>不看名字/房间/映射 —— 那些改动恰恰是撤销要回填的东西，把它们算进指纹会让
+     * 正常的撤销被误判成过期。这里只回答一个问题：还能不能确认「这一串 did 没变过」。</p>
+     */
+    private static String generationOf(com.mijia.devicesim.core.SimConfig cfg) {
+        if (cfg == null || cfg.devices == null) return "";
+        List<String> dids = new ArrayList<String>(cfg.devices.size());
+        for (com.mijia.devicesim.core.SimDevice d : cfg.devices) {
+            if (d != null && d.did != null) dids.add(d.did);
+        }
+        Collections.sort(dids);
+        return dids.size() + ":" + String.valueOf(dids.toString().hashCode());
+    }
+
     /** 一步操作 → JSON。字段名跟 BatchUndo 的字段一一对应。*/
-    static JSONObject toJson(MainActivity.BatchUndo u) throws Exception {
+    static JSONObject toJson(MainActivity.BatchUndo u, String gen) throws Exception {
         JSONObject o = new JSONObject();
         o.put("label", u.label);
+        // v563：这一条是按哪个「设备集合」拍的快照，读回时用来判断还能不能整表还原
+        if (gen != null && !gen.isEmpty()) o.put("gen", gen);
         o.put("renamed", u.renamed);
         putMap(o, "rooms", u.rooms);
         putMap(o, "enabled", u.enabled);
@@ -164,38 +197,70 @@ final class UndoStore {
         }
     }
 
-    /** 栈（新→旧）写盘；只存前 {@link #PERSIST_DEPTH} 步，超体积就算了。*/
-    static void save(Context ctx, Iterable<MainActivity.BatchUndo> stack) {
+    /**
+     * 栈（新→旧）写盘；只存前 {@link #PERSIST_DEPTH} 步，超体积就算了。
+     *
+     * <p>调用方在 UI 线程，但序列化搬到 {@link #WRITE_EXEC}：这里只把最近两步的<b>引用</b>
+     * 抄进一个短列表（拷贝的是引用，不是设备 JSON），真正的 toJson 与体积判断都在后台。</p>
+     */
+    static void save(Context ctx, Iterable<MainActivity.BatchUndo> stack,
+                     com.mijia.devicesim.core.SimConfig cfg) {
         if (ctx == null || stack == null) return;
-        try {
-            JSONArray arr = new JSONArray();
-            int n = 0;
-            for (MainActivity.BatchUndo u : stack) {
-                if (n++ >= PERSIST_DEPTH) break;
-                arr.put(toJson(u));
-            }
-            String json = arr.toString();
-            if (json.getBytes("UTF-8").length > MAX_BYTES) {
-                prefs(ctx).edit().remove(KEY).apply();
-                return;
-            }
-            prefs(ctx).edit().putString(KEY, json).apply();
-        } catch (Throwable t) {
-            Log.v("撤销快照写盘跳过: " + t);
+        final Context app = ctx.getApplicationContext() != null
+                ? ctx.getApplicationContext() : ctx;
+        final List<MainActivity.BatchUndo> top = new ArrayList<MainActivity.BatchUndo>(PERSIST_DEPTH);
+        for (MainActivity.BatchUndo u : stack) {
+            if (top.size() >= PERSIST_DEPTH) break;
+            top.add(u);
         }
+        final String gen = generationOf(cfg);
+        WRITE_EXEC.execute(() -> {
+            try {
+                JSONArray arr = new JSONArray();
+                for (MainActivity.BatchUndo u : top) arr.put(toJson(u, gen));
+                String json = arr.toString();
+                if (json.getBytes("UTF-8").length > MAX_BYTES) {
+                    prefs(app).edit().remove(KEY).apply();
+                    return;
+                }
+                prefs(app).edit().putString(KEY, json).apply();
+            } catch (Throwable t) {
+                Log.v("撤销快照写盘跳过: " + t);
+            }
+        });
     }
 
-    /** 读回上次进程留下的撤销栈（新→旧）；没有或全坏返回空表。*/
-    static List<MainActivity.BatchUndo> load(Context ctx) {
+    /**
+     * 读回上次进程留下的撤销栈（新→旧）；没有或全坏返回空表。
+     *
+     * <p>v563：设备集合跟落盘时不一样（中途导过配置、加过设备）就把「整表顺序还原」丢掉 ——
+     * 那张表是旧世代的完整切片，照着铺回去会把进程死后新增的设备抹掉。其余按 did 回填的
+     * 部分（删了谁、改过谁的房间/开关/型号）仍然安全，保留。</p>
+     */
+    static List<MainActivity.BatchUndo> load(Context ctx, com.mijia.devicesim.core.SimConfig cfg) {
         List<MainActivity.BatchUndo> out = new ArrayList<MainActivity.BatchUndo>();
         if (ctx == null) return out;
         try {
             String json = prefs(ctx).getString(KEY, null);
             if (json == null || json.trim().isEmpty()) return out;
             JSONArray arr = new JSONArray(json);
+            final String now = generationOf(cfg);
             for (int i = 0; i < arr.length(); i++) {
-                MainActivity.BatchUndo u = fromJson(arr.optJSONObject(i));
-                if (u != null && !u.isEmpty()) out.add(u);
+                JSONObject o = arr.optJSONObject(i);
+                MainActivity.BatchUndo u = fromJson(o);
+                if (u == null || u.isEmpty()) continue;
+                String gen = o == null ? null : o.optString("gen", null);
+                boolean sameGen = gen != null && gen.equals(now);
+                if (!sameGen && u.order != null) {
+                    // 旧世代的整表顺序不可信：只留它顺带记录的「删除回填」等信息
+                    u.order = null;
+                    if (u.removed.isEmpty() && u.devicesBefore.isEmpty()
+                            && u.rooms.isEmpty() && u.enabled.isEmpty()
+                            && u.models.isEmpty() && u.stateBefore.isEmpty()) {
+                        continue;
+                    }
+                }
+                out.add(u);
             }
         } catch (Throwable t) {
             Log.v("撤销快照读取失败: " + t);

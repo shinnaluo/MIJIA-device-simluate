@@ -297,6 +297,15 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         applyTabIntent(intent);
     }
 
+    private android.content.SharedPreferences viewPrefs() {
+        return getSharedPreferences(PREFS_VIEW, MODE_PRIVATE);
+    }
+
+    /** 排序状态落盘：转屏由 savedInstanceState 管，进程重启由这里管。*/
+    private void saveSortState() {
+        viewPrefs().edit().putInt(KEY_SORT, sortField).putBoolean(KEY_SORT_DESC, sortDesc).apply();
+    }
+
     /** 读 EXTRA_TAB 落到对应页；没带就留在「模拟设备」。*/
     private void applyTabIntent(Intent intent) {
         int tab = intent == null ? BottomTabs.TAB_DEVICES
@@ -503,11 +512,21 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     private static final String KEY_Q_OPEN = "main.qOpen";
     private static final String KEY_SORT = "main.sortField";
     private static final String KEY_SORT_DESC = "main.sortDesc";
+    /** v563：排序字段也要跨进程重启活着 —— 顺序本身写进了 sort，chip 却回到「未排序」会自相矛盾。*/
+    private static final String PREFS_VIEW = "main_view";
     private static final String KEY_ROOM = "main.roomView";
 
     /** 恢复搜索词 / 展开状态 / 排序 / 房间视图；@param st 为 null 时什么都不做。*/
     private void restoreViewState(Bundle st) {
-        if (st == null || b == null) return;
+        if (b == null) return;
+        if (st == null) {
+            // v563：进程被杀后重建 —— 排序字段从 prefs 接回来。顺序本身早被写进 sort 了，
+            // chip 若显示「未排序」，界面会在「顺序是排好的 / 没排」之间自相矛盾。
+            sortField = viewPrefs().getInt(KEY_SORT, 0);
+            sortDesc = viewPrefs().getBoolean(KEY_SORT_DESC, false);
+            syncFilterChips();
+            return;
+        }
         sortField = st.getInt(KEY_SORT, 0);
         sortDesc = st.getBoolean(KEY_SORT_DESC, false);
         roomView = st.getBoolean(KEY_ROOM, false);
@@ -1249,16 +1268,16 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             final String text = body == null ? "" : body;
             final int http = code;
             runOnUiThread(() -> {
+                // v563：静默检查的「不打扰」判定必须排在所有分支之前。
+                // 以前 404 的分支写在它上面，仓库没发 Release 时每次启动都会弹一次确认框。
+                if (silent && (http <= 0 || http == 401 || http == 403 || http == 404
+                        || http == 429 || http >= 500 || text.isEmpty())) {
+                    return;
+                }
                 if (http == 404) {
                     Ui.confirm(this, "还没有 Release",
                             "仓库目前没有发布 Release，可以打开 Releases 页看提交记录。",
                             "打开 Releases", "稍后", () -> openReleases(), null);
-                    return;
-                }
-                // v560：GitHub 的几种拒绝各有各的处理办法，别再统一说「网络不可达」
-                if (silent && (http <= 0 || http == 401 || http == 403 || http == 404
-                        || http == 429 || http >= 500 || text.isEmpty())) {
-                    // 静默检查：拉不到就当没发生，别在启动时弹一串错误
                     return;
                 }
                 if (http == 403 || http == 429) {
@@ -1370,6 +1389,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             sortDesc = false;
             restoreOrderBeforeSort();
             updateSortButtons();
+            saveSortState();
             return;
         }
         List<SimDevice> ordered = new ArrayList<>(cfg.devices);
@@ -1383,24 +1403,13 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         }
         if (sortDesc) Collections.reverse(ordered);
         updateSortButtons();
+        saveSortState();
         applyOrder(ordered);
     }
 
-    /**
-     * v562：把置顶的设备提到最前（相对顺序不变）。
-     *
-     * <p>置顶是「不管怎么排都别把它埋了」，所以每一条会改动顺序的路径（按名称/时间排序、
-     * 取消排序还原、房间视图）都要先过一遍这里。没置顶的设备一台不动。</p>
-     */
+    /** v563：实现搬到 {@link DeviceOrder#liftPinned}，详情页切置顶也走同一份。*/
     private List<SimDevice> liftPinned(List<SimDevice> src) {
-        if (src == null) return new ArrayList<>();
-        boolean has = false;
-        for (SimDevice d : src) if (d != null && d.pinned) { has = true; break; }
-        if (!has) return src;
-        List<SimDevice> out = new ArrayList<>(src.size());
-        for (SimDevice d : src) if (d != null && d.pinned) out.add(d);
-        for (SimDevice d : src) if (d == null || !d.pinned) out.add(d);
-        return out;
+        return DeviceOrder.liftPinned(src);
     }
 
     /** 置顶 / 取消置顶：改一个字段、重排、落库；同一份配置在米家首页也会跟着挪到最前。*/
@@ -1412,6 +1421,13 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         Toasts.show(this, d.pinned
                 ? "已置顶「" + SimDevice.plainName(d.name, d.model) + "」，排序时也留在最前"
                 : "已取消置顶「" + SimDevice.plainName(d.name, d.model) + "」");
+    }
+
+    /** 按 did 在配置里找一台（撤销插回前的重复检查用）。*/
+    private static SimDevice findByDid(SimConfig c, String did) {
+        if (c == null || did == null) return null;
+        for (SimDevice d : c.devices) if (did.equals(d.did)) return d;
+        return null;
     }
 
     private List<String> didsOf(List<SimDevice> list) {
@@ -1729,14 +1745,8 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
 
     /** 导出前问一句：脱敏（发给别人求助）/ 完整（自己留底）。默认脱敏，避免令牌泄露。*/
     private void askRedaction(java.util.function.Consumer<Boolean> then) {
-        new AlertDialog.Builder(this)
-                .setTitle("导出配置：要脱敏吗？")
-                .setMessage("脱敏（推荐分享）：HA 令牌、设备 token 打码，发给别人求助不会泄露密钥。\n\n"
-                        + "完整（自己备份）：保留令牌，恢复时不用重新填，但别外传。")
-                .setPositiveButton("脱敏（分享用）", (d, w) -> then.accept(true))
-                .setNegativeButton("完整（备份用）", (d, w) -> then.accept(false))
-                .setNeutralButton(android.R.string.cancel, null)
-                .show();
+        // v563：实现收进 {@link Ui#redactChoice}，与详情页导出共用同一份文案与顺序
+        Ui.redactChoice(this, then);
     }
 
     /* ---------- 剪贴板导入 / 导出 ---------- */
@@ -2644,14 +2654,14 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         if (u == null) return;
         undoStack.push(u);
         while (undoStack.size() > UNDO_DEPTH) undoStack.removeLast();
-        // v562：落盘最近两步，App 被杀之后撤销条还能亮
-        UndoStore.save(this, undoStack);
+        // v562：落盘最近两步，App 被杀之后撤销条还能亮（v563：序列化在后台）
+        UndoStore.save(this, undoStack, cfg);
     }
 
     /** 冷启动时把上次没撤销的步骤接回来；接不上就静默跳过。*/
     private void restoreUndoStack() {
         if (!undoStack.isEmpty()) return;
-        for (BatchUndo u : UndoStore.load(this)) undoStack.addLast(u);
+        for (BatchUndo u : UndoStore.load(this, cfg)) undoStack.addLast(u);
     }
 
     /** 栈顶那一步；没有就返回 null。*/
@@ -2679,7 +2689,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             return;
         }
         BatchUndo u = undoStack.pop();
-        UndoStore.save(this, undoStack);
+        UndoStore.save(this, undoStack, cfg);
         b.undoBar.setVisibility(View.GONE);
         if (u.restoreJson != null) {
             undoImport(u);
@@ -2689,6 +2699,10 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         // 先按原位置把删掉的设备插回去（从后往前插，前面的索引才不会漂）
         for (int i = u.removed.size() - 1; i >= 0; i--) {
             SimDevice dev = u.removed.get(i);
+            if (dev == null) continue;
+            // v563：删除之后又通过导入/克隆出现过同 DID 时，别再插一台 —— 两台同 DID
+            // 在米家侧会互相顶替（后注入的那台覆盖前一台），比「撤销没成功」更难查
+            if (findByDid(cfg, dev.did) != null) continue;
             int at = u.removedAt.get(i);
             if (at < 0 || at > cfg.devices.size()) at = cfg.devices.size();
             cfg.devices.add(at, dev);
@@ -3185,6 +3199,8 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             // 这时拖一下会把「不相干的两台」对调并立刻写盘（见 ReorderCallback.onMove）。
             // 房间视图同理（行位置由房间决定），批量态拖拽条让位给勾选框 —— 三种都不给拖。
             i.dragHandle.setVisibility(selectionMode || roomView || filtered() ? View.GONE : View.VISIBLE);
+            // v563：置顶状态在行内可见，不用进菜单才知道
+            i.pinBadge.setVisibility(d.pinned ? View.VISIBLE : View.GONE);
             i.deviceMore.setVisibility(selectionMode ? View.GONE : View.VISIBLE);
             i.deviceSwitch.setVisibility(selectionMode ? View.GONE : View.VISIBLE);
             i.getRoot().setBackgroundResource(picked ? R.drawable.bg_glass_pill_panel : R.drawable.bg_row_input);
@@ -3255,7 +3271,9 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         @Override
         public void clearView(@NonNull RecyclerView rv, @NonNull RecyclerView.ViewHolder vh) {
             super.clearView(rv, vh);
-            persist();
+            // v563：拖完紧跟一条「刚改了：拖拽调整顺序」的撤销条，再弹「已保存」是同一件事说两遍，
+            // 还盖住撤销条。这里静默落库，反馈交给撤销条。
+            persistQuiet();
             List<SimDevice> before = dragStartOrder;
             dragStartOrder = null;
             if (before != null && cfg != null && !before.equals(cfg.devices)) {
@@ -3270,6 +3288,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 sortDesc = false;
                 orderBeforeSort = null;
                 updateSortButtons();
+                saveSortState();
             }
         }
 

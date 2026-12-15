@@ -408,4 +408,6 @@
     <string name="row_update_auto">启动时检查更新</string>
     <string name="msg_update_auto_on">每次启动最多查一次更新（一天一次）</string>
     <string name="msg_update_auto_off">已关闭启动时的更新检查，仍可在上一行手动检查</string>
+    <!-- v563：置顶设备的行内图钉（给读屏用） -->
+    <string name="pin_badge_desc">已置顶</string>
 </resources>

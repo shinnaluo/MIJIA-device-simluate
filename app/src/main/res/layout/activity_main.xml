@@ -506,7 +506,8 @@
                         android:text="@string/row_shell_command" />
 
                     <ImageView
-                        style="@style/MenuRowChevron" />
+                        style="@style/MenuRowChevron"
+                    android:importantForAccessibility="no" />
                 </LinearLayout>
 
                 <View
@@ -521,7 +522,8 @@
                         android:text="@string/row_ir_shell_command" />
 
                     <ImageView
-                        style="@style/MenuRowChevron" />
+                        style="@style/MenuRowChevron"
+                    android:importantForAccessibility="no" />
                 </LinearLayout>
 
                 <View
@@ -541,7 +543,8 @@
                         android:text="@string/title_health" />
 
                     <ImageView
-                        style="@style/MenuRowChevron" />
+                        style="@style/MenuRowChevron"
+                    android:importantForAccessibility="no" />
                 </LinearLayout>
 
                 <View
@@ -563,7 +566,8 @@
                         android:text="@string/row_ha_overview" />
 
                     <ImageView
-                        style="@style/MenuRowChevron" />
+                        style="@style/MenuRowChevron"
+                    android:importantForAccessibility="no" />
                 </LinearLayout>
 
                 <View
@@ -578,7 +582,8 @@
                         android:text="@string/row_ha_settings" />
 
                     <ImageView
-                        style="@style/MenuRowChevron" />
+                        style="@style/MenuRowChevron"
+                    android:importantForAccessibility="no" />
                 </LinearLayout>
 
                 <View
@@ -593,7 +598,8 @@
                         android:text="@string/action_import" />
 
                     <ImageView
-                        style="@style/MenuRowChevron" />
+                        style="@style/MenuRowChevron"
+                    android:importantForAccessibility="no" />
                 </LinearLayout>
 
                 <View
@@ -608,7 +614,8 @@
                         android:text="@string/action_export" />
 
                     <ImageView
-                        style="@style/MenuRowChevron" />
+                        style="@style/MenuRowChevron"
+                    android:importantForAccessibility="no" />
                 </LinearLayout>
 
                 <View
@@ -623,7 +630,8 @@
                         android:text="@string/action_restore_previous_config" />
 
                     <ImageView
-                        style="@style/MenuRowChevron" />
+                        style="@style/MenuRowChevron"
+                    android:importantForAccessibility="no" />
                 </LinearLayout>
 
                 <View
@@ -643,7 +651,8 @@
                         android:text="@string/row_restart_scope" />
 
                     <ImageView
-                        style="@style/MenuRowChevron" />
+                        style="@style/MenuRowChevron"
+                    android:importantForAccessibility="no" />
                 </LinearLayout>
 
                 <View
@@ -658,7 +667,8 @@
                         android:text="@string/action_more_switches" />
 
                     <ImageView
-                        style="@style/MenuRowChevron" />
+                        style="@style/MenuRowChevron"
+                    android:importantForAccessibility="no" />
                 </LinearLayout>
 
                 <View
@@ -673,7 +683,8 @@
                         android:text="@string/row_check_update" />
 
                     <ImageView
-                        style="@style/MenuRowChevron" />
+                        style="@style/MenuRowChevron"
+                    android:importantForAccessibility="no" />
                 </LinearLayout>
 
                 <!-- v562：型号库早有「启动时静默检查」，模块自身版本只能手点一次；
@@ -703,7 +714,8 @@
                         android:text="@string/row_about" />
 
                     <ImageView
-                        style="@style/MenuRowChevron" />
+                        style="@style/MenuRowChevron"
+                    android:importantForAccessibility="no" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>

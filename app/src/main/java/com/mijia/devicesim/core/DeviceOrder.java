@@ -161,6 +161,28 @@ public final class DeviceOrder {
         return true;
     }
 
+    /**
+     * v563：把置顶的设备提到最前（相对顺序不变），其余按原样跟随。
+     *
+     * <p>「置顶 = 不管怎么排都别把它埋了」，所以每一条会改动顺序的路径（按名称/时间排序、
+     * 取消排序还原、详情页切置顶）都要先过一遍这里。没置顶的设备一台不动。</p>
+     */
+    public static List<SimDevice> liftPinned(List<SimDevice> src) {
+        if (src == null) return new ArrayList<SimDevice>();
+        boolean has = false;
+        for (SimDevice d : src) {
+            if (d != null && d.pinned) {
+                has = true;
+                break;
+            }
+        }
+        if (!has) return src;
+        List<SimDevice> out = new ArrayList<SimDevice>(src.size());
+        for (SimDevice d : src) if (d != null && d.pinned) out.add(d);
+        for (SimDevice d : src) if (d == null || !d.pinned) out.add(d);
+        return out;
+    }
+
     /** sort 从 1 开始按当前顺序重排：注入顺序 = 界面顺序，看得见的就是生效的。*/
     public static void resequence(List<SimDevice> devices) {
         if (devices == null) return;

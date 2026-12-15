@@ -450,6 +450,7 @@ public class DeviceDetailActivity extends SimActivity {
                 getString(R.string.action_reset_state),
                 getString(R.string.action_sync_map),
                 getString(R.string.action_export_device),
+                dev.pinned ? "取消置顶" : "置顶（排序时也留在最前）",
                 getString(R.string.action_delete)
         }, (dialog, which) -> {
             if (which == 0) {
@@ -477,21 +478,44 @@ public class DeviceDetailActivity extends SimActivity {
             } else if (which == 3) {
                 exportThis(dev);
             } else if (which == 4) {
+                togglePinThis(dev);
+            } else if (which == 5) {
                 deleteThis();
             }
         });
     }
 
+    /**
+     * v563：详情页也能切置顶。首页行菜单有、进来就没有，是入口不齐 —— 同一个开关
+     * 在两处应该都能改。改完立刻重排 + 落库，回首页时列表顺序已经是新的。
+     */
+    private void togglePinThis(SimDevice dev) {
+        SimConfig cfg = UiBackend.config();
+        if (dev == null || cfg == null) return;
+        dev.pinned = !dev.pinned;
+        java.util.List<SimDevice> ordered =
+                com.mijia.devicesim.core.DeviceOrder.liftPinned(new java.util.ArrayList<>(cfg.devices));
+        cfg.devices.clear();
+        cfg.devices.addAll(ordered);
+        if (!UiBackend.save(this, cfg)) {
+            dev.pinned = !dev.pinned;   // 写不进去就把开关退回去，别让界面说假话
+            Toasts.show(this, getString(R.string.msg_save_failed));
+            return;
+        }
+        Toasts.show(this, dev.pinned
+                ? "已置顶「" + SimDevice.plainName(dev.name, dev.model) + "」，排序时也留在最前"
+                : "已取消置顶「" + SimDevice.plainName(dev.name, dev.model) + "」");
+    }
+
     private void exportThis(final SimDevice dev) {
-        Ui.list(this, "导出配置：要脱敏吗？", new String[]{
-                "完整（含令牌）", "脱敏（令牌替换为 ***）"
-        }, (dialog, which) -> {
+        // v563：与首页导出共用同一套「脱敏 / 完整」选择，脱敏项固定排第一
+        Ui.redactChoice(this, redact -> {
             try {
                 JSONObject o = dev.toJson();
-                if (which == 1) o.put("token", "***REDACTED***");
+                if (redact) o.put("token", "***REDACTED***");
                 UiKit.copy(this, o.toString(2), "复制失败：没有内容", "米家单设备配置",
                         "已复制「" + (dev.name.isEmpty() ? dev.model : dev.name)
-                                + "」配置" + (which == 1 ? "（令牌已脱敏）" : "（完整）"));
+                                + "」配置" + (redact ? "（令牌已脱敏）" : "（完整）"));
             } catch (Throwable t) {
                 Toasts.show(this, "复制失败：" + t.getMessage());
             }
