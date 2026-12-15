@@ -1099,11 +1099,11 @@ public final class HaBridge {
             if (hit != null) {
                 postCase(hit, true, ctx, did, model, key);
                 for (Case c : cases) if (c != hit) postCase(c, false, ctx, did, model, key);
-                Log.d("caseMap 分发 " + did + " " + key + " 米家值=" + miVal + " → " + hit.entity);
+                Log.v("caseMap 分发 " + did + " " + key + " 米家值=" + miVal + " → " + hit.entity);
             } else {
                 // 未命中的枚举值（如米家 6=关机）：把组内所有模式实体都关掉
                 for (Case c : cases) postCase(c, false, ctx, did, model, key);
-                Log.d("caseMap 分发 " + did + " " + key + " 米家值=" + miVal + " → 全关");
+                Log.v("caseMap 分发 " + did + " " + key + " 米家值=" + miVal + " → 全关");
             }
             return;
         }
@@ -1169,7 +1169,7 @@ public final class HaBridge {
                         return;
                     }
                     postService(svc.trim(), payload, ctx, did, model, key);
-                    Log.d(TAG + " 枚举 on/off 分发 " + did + " " + key + " 米家值=" + value
+                    Log.v(TAG + " 枚举 on/off 分发 " + did + " " + key + " 米家值=" + value
                             + " → " + haVal + " → " + svc);
                     return;
                 }
@@ -1272,7 +1272,7 @@ public final class HaBridge {
             int piid = Integer.parseInt(parts[1].trim());
             Object applied = DeviceStateStore.write(ctx, dev,
                     SpecRepository.forModelOnline(ctx, dev.model), siid, piid, autoMi);
-            Log.d(TAG + " 模式切换重置自动风 " + dev.did + " " + modeRule.prop + "=" + newModeValue
+            Log.v(TAG + " 模式切换重置自动风 " + dev.did + " " + modeRule.prop + "=" + newModeValue
                     + " -> " + fanRule.prop + "=" + applied);
         } catch (Throwable t) {
             Log.v(TAG + " 模式联动失败: " + brief(t));

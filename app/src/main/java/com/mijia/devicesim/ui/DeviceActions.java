@@ -75,6 +75,39 @@ public final class DeviceActions {
                 + act.getString(R.string.confirm_delete_body);
     }
 
+    /**
+     * v567：重置一台设备的实时状态，首页行菜单和详情页「更多」共用。
+     *
+     * <p>以前两页各自调 {@code StateBridge.resetDevice}，失败还说两套原因：首页「钩子没连上
+     * （米家是否在运行、模块作用域是否勾选）」，详情页「读不到本地状态」。底层只有一种失败，
+     * 说清楚一次就够。</p>
+     *
+     * @return 失败时返回给用户看的原因；成功返回 {@code null}
+     */
+    public static String resetState(Activity act, SimDevice d) {
+        if (act == null || d == null) return act == null ? null : act.getString(R.string.msg_reset_failed);
+        if (d.did == null || d.did.trim().isEmpty()) return act.getString(R.string.msg_reset_failed);
+        try {
+            return StateBridge.resetDevice(act, d.did) ? null : act.getString(R.string.msg_reset_failed);
+        } catch (Throwable t) {
+            return act.getString(R.string.msg_reset_failed);
+        }
+    }
+
+    /**
+     * v567：批量删除共用同一份后果说明。
+     *
+     * <p>以前批量删除写的是「删掉的只是模块里的模拟设备配置，米家那边重启后会跟着消失」，
+     * 单台删除写的是「云端解绑、关联自动化会失效」——同一件事两种后果，用户批量删完
+     * 才发现自动化挂了。现在后果段完全复用 {@link R.string#confirm_delete_body}。</p>
+     */
+    public static String deleteConfirmText(Activity act, int count, String names) {
+        if (act == null) return "";
+        return act.getString(R.string.confirm_delete_batch_title, count) + "\n"
+                + (names == null ? "" : names) + "\n\n"
+                + act.getString(R.string.confirm_delete_body);
+    }
+
     public static DeleteReceipt delete(Activity act, SimConfig cfg, SimDevice d) {
         List<DeleteReceipt> one = deleteMany(act, cfg,
                 java.util.Collections.singletonList(d));

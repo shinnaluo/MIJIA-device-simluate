@@ -355,6 +355,7 @@ public class DeviceDetailActivity extends SimActivity {
         SimDevice dev = cfg == null ? null : cfg.findByDid(did);
         statusDevice = dev;
         if (dev == null) {
+            b.detailRoom.setVisibility(View.GONE);
             b.statusSummary.setText(R.string.detail_status_gone);
             b.statusEnable.setEnabled(false);
             b.statusHa.setText(R.string.detail_ha_none);
@@ -363,6 +364,11 @@ public class DeviceDetailActivity extends SimActivity {
             b.statusPropToggle.setText(getString(R.string.detail_props_open, 0));
             return;
         }
+        // v567：房间行 —— 用的是和首页分组完全一样的口径（effectiveRoom）
+        b.detailRoom.setVisibility(View.VISIBLE);
+        b.detailRoom.setText(getString(R.string.detail_room_line,
+                com.mijia.devicesim.core.Consts.effectiveRoom(dev.roomName)));
+
         statusFilling = true;
         b.statusEnable.setEnabled(true);
         b.statusEnable.setChecked(dev.enabled);
@@ -483,8 +489,10 @@ public class DeviceDetailActivity extends SimActivity {
                                 + "\n\n重置后可以点首页底部的「撤销」整份还原。",
                         getString(R.string.action_reset_state), () -> {
                             Map<String, Object> before = StateBridge.readDevice(this, dev.did);
-                            if (!StateBridge.resetDevice(this, dev.did)) {
-                                Toasts.show(this, "重置失败：读不到本地状态");
+                            // v567：与首页行菜单共用 DeviceActions.resetState
+                            String err = DeviceActions.resetState(this, dev);
+                            if (err != null) {
+                                Toasts.show(this, err);
                                 return;
                             }
                             // v565：和首页同一个动作要有同一份后悔药 —— 把这一步交接给首页的撤销栈
@@ -493,7 +501,7 @@ public class DeviceDetailActivity extends SimActivity {
                             undo.stateBefore.put(dev.did, before);
                             UndoStore.savePending(this, undo, null);
                             renderStatusCard();
-                            Toasts.show(this, getString(R.string.msg_detail_state_reset));
+                            Toasts.show(this, getString(R.string.msg_state_reset));
                         }, null);
             } else if (which == 4) {
                 deleteThis();
@@ -540,6 +548,9 @@ public class DeviceDetailActivity extends SimActivity {
     }
 
     private void exportThis(final SimDevice dev) {
+        // v567：房间行点一下直接进编辑页改房间（详情页以前看不到房间，也没有入口）
+        b.detailRoom.setOnClickListener(v -> editThis());
+
         // v563：与首页导出共用同一套「脱敏 / 完整」选择，脱敏项固定排第一
         // v565：与首页行菜单共用 DeviceActions.exportOne，两处文案不会再分叉
         Ui.redactChoice(this, redact -> DeviceActions.exportOne(this, dev, redact));

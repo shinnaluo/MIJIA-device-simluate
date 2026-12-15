@@ -491,27 +491,16 @@ public class HealthActivity extends SimActivity {
         long t2 = System.currentTimeMillis();
         CallLog.record(this, CallLog.OP_EVENT, "", "", "PERF_EXPORT_PICK",
                 "t2=" + t2, "saf=" + uri, t2 - tLaunch, "export-pick");
-        new AlertDialog.Builder(this)
-                .setTitle("诊断包要脱敏吗？")
-                .setMessage("脱敏（推荐分享给别人）：令牌打码，方便发群里求助。\n"
-                        + "完整（自己备份）：保留令牌，恢复时不需重新填。")
-                .setPositiveButton("脱敏", (d, w) -> writeDump(uri, true, t2, false))
-                .setNegativeButton("完整", (d, w) -> writeDump(uri, false, t2, false))
-                .setNeutralButton(android.R.string.cancel, null)
-                .show();
+        // v567：与导出配置共用 Ui.redactChoice（按钮顺序、措辞、取消键都一样）
+        Ui.redactChoice(this, "诊断包要脱敏吗？", null,
+                redact -> writeDump(uri, redact, t2, false));
     }
 
     /** 直存路径：t2 = 点击后立即进入生成（无选择器等待）。*/
     private void askRedactAndSave(final String customDir) {
-        new AlertDialog.Builder(this)
-                .setTitle("诊断包要脱敏吗？")
-                .setMessage("脱敏（推荐分享给别人）：令牌打码，方便发群里求助。\n"
-                        + "完整（自己备份）：保留令牌，恢复时不需重新填。\n\n"
-                        + "导出后可直接打开或分享。")
-                .setPositiveButton("脱敏", (d, w) -> directSave(customDir, true))
-                .setNegativeButton("完整", (d, w) -> directSave(customDir, false))
-                .setNeutralButton(android.R.string.cancel, null)
-                .show();
+        // v567：同上，只多一句「导出后可直接打开或分享」
+        Ui.redactChoice(this, "诊断包要脱敏吗？", "导出后可直接打开或分享。",
+                redact -> directSave(customDir, redact));
     }
 
     private void directSave(final String customDir, final boolean redact) {

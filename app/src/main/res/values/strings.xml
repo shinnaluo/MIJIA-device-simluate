@@ -159,10 +159,16 @@
     <string name="msg_exported">已导出</string>
     <string name="msg_export_failed">导出失败：文件选择器没给到可写位置</string>
     <string name="msg_state_reset">该设备实时状态已清，回到配置初值</string>
+    <!-- v567：重置失败只有一种原因（读不到本地状态），首页与详情页不再各说一套 -->
+    <string name="msg_reset_failed">重置失败：读不到本地状态（米家是否在运行、模块作用域是否勾选）</string>
     <string name="msg_calls_cleared">调用流水已清空</string>
     <string name="title_pick_gateway">选择父网关</string>
     <string name="label_none_gateway">不挂网关</string>
     <string name="confirm_delete_title">删除这台模拟设备？保存后米家列表立刻少一台。</string>
+    <!-- v567：详情页房间行 -->
+    <string name="detail_room_line">房间：%1$s　点此修改</string>
+    <!-- v567：批量删除的标题（后果说明与单台共用 confirm_delete_body）-->
+    <string name="confirm_delete_batch_title">删除 %1$d 台模拟设备？米家列表会跟着少 %1$d 台。</string>
     <!-- v566：首页与详情页共用同一份删除后果说明 -->
     <!-- v566：置顶动作名（首页行菜单与详情页「更多」共用，字面量原来各写一份）-->
     <string name="action_pin">置顶（排序时也留在最前）</string>
@@ -331,7 +337,6 @@
     <string name="action_sync_map">同步映射到同型号…</string>
     <string name="action_export_device">导出此设备配置</string>
     <string name="msg_no_ha_map">这台还没有 HA 映射，先到编辑页配好再复制</string>
-    <string name="msg_detail_state_reset">已重置这台设备的本地状态</string>
     <string name="action_fill_used_specs">补全已用型号 spec</string>
     <string name="msg_fill_specs_none">当前设备的型号 spec 都在本地，不用补</string>
     <string name="action_reset_short">重置状态</string>

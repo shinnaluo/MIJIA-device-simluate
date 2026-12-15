@@ -1751,20 +1751,22 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
             String json = mPendingVoiceJson;
             mPendingVoiceJson = null;
             if (json == null) return;
-            boolean ok = UiBackend.writeText(this, uri, json);
-            if (mExportBoth) {
-                mExportBoth = false;
-                Toasts.show(this, ok ? "指令表已导出，接着选可读表的保存位置" : "指令表导出失败，跳过可读表");
-                if (ok) startExportCsv();
-            } else {
-                Toasts.show(this, ok ? "指令表已导出，可发给别人改" : "导出失败：写不进这个位置");
-            }
+            // v567：写文件挪到后台，写完再决定要不要接着导可读表
+            UiBackend.writeTextAsync(this, uri, json, ok -> {
+                if (mExportBoth) {
+                    mExportBoth = false;
+                    Toasts.show(this, ok ? "指令表已导出，接着选可读表的保存位置" : "指令表导出失败，跳过可读表");
+                    if (ok) startExportCsv();
+                } else {
+                    Toasts.show(this, ok ? "指令表已导出，可发给别人改" : "导出失败：写不进这个位置");
+                }
+            });
         } else if (requestCode == REQ_EXPORT_CSV) {
             String csv = mPendingVoiceCsv;
             mPendingVoiceCsv = null;
             if (csv == null) return;
-            boolean ok = UiBackend.writeText(this, uri, csv);
-            Toasts.show(this, ok ? "可读表已导出，用 Excel/WPS 打开即可" : "导出失败：写不进这个位置");
+            UiBackend.writeTextAsync(this, uri, csv, ok ->
+                    Toasts.show(this, ok ? "可读表已导出，用 Excel/WPS 打开即可" : "导出失败：写不进这个位置"));
         } else if (requestCode == REQ_IMPORT_VOICE) {
             // v565：与批量导入同一条读法（后台 + 上限）
             UiBackend.readImportText(this, uri, UiBackend.IMPORT_MAX_BYTES,

@@ -126,13 +126,25 @@ final class UiBackend {
         }
     }
 
-    /** 本模块 apk 的版本名，用来判断米家侧那份报告是不是旧版留下的。*/
+    /**
+     * 本模块 apk 的版本名，用来判断米家侧那份报告是不是旧版留下的。
+     *
+     * <p>v567：加一级缓存。状态卡每跳（原来 3 秒）都会问一次，而版本名在一个进程里
+     * 不可能变 —— 等于每 3 秒白敲一次 PackageManager。</p>
+     */
+    private static volatile String sModuleVersion;
+
     static String moduleVersion(Context ctx) {
+        String cached = sModuleVersion;
+        if (cached != null) return cached;
+        String v;
         try {
-            return ctx.getPackageManager().getPackageInfo(Consts.MODULE_PACKAGE, 0).versionName;
+            v = ctx.getPackageManager().getPackageInfo(Consts.MODULE_PACKAGE, 0).versionName;
         } catch (Throwable t) {
-            return "?";
+            return "?";   // 取不到就别缓存，下次再试
         }
+        if (v != null) sModuleVersion = v;
+        return v == null ? "?" : v;
     }
 
     /**
@@ -277,6 +289,28 @@ final class UiBackend {
     }
 
     /* ---------- 文件读写（SAF Uri） ---------- */
+
+    /**
+     * v567：后台写文件，写完回主线程报告结果。
+     *
+     * <p>整份配置、语音表 JSON/CSV、型号库 spec 汇总都是几百 KB 起，以前都在
+     * {@code onActivityResult} 里同步写 SAF 流 —— 目标在云盘或慢速 SD 卡上时界面就僵住。
+     * 诊断包那条链路早已后台化，这里补上其余几处。</p>
+     */
+    static void writeTextAsync(final Context ctx, final Uri uri, final String text,
+                               final java.util.function.Consumer<Boolean> then) {
+        if (ctx == null || uri == null || text == null) {
+            if (then != null) then.accept(false);
+            return;
+        }
+        final Context app = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
+        new Thread(() -> {
+            final boolean ok = writeText(app, uri, text);
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                if (then != null) then.accept(ok);
+            });
+        }, "export-writer").start();
+    }
 
     static boolean writeText(Context ctx, Uri uri, String text) {
         if (ctx == null || uri == null || text == null) return false;

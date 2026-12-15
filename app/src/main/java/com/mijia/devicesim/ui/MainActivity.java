@@ -125,6 +125,17 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
      * 卡上的字就会一直停在重启前的结论上。3 秒看一次，只有文本真的变了才贴上去。
      */
     private static final long STATUS_POLL_MS = 3000L;
+    /**
+     * v567：稳定态降频到 15 秒。
+     *
+     * <p>以前不管是「刚重启完等米家换进程」还是「已经稳定半天」，都按 3 秒一跳：
+     * 每跳一次 Provider + 一次 PackageManager 查询 + 一次 JSON 解析，前台放着不动也一直跑。
+     * 现在只有回前台 / 刚重启 / 窗口重新获得焦点后的 60 秒内走 3 秒，其余 15 秒。</p>
+     */
+    private static final long STATUS_POLL_SLOW_MS = 15_000L;
+    private static final long STATUS_FAST_WINDOW_MS = 60_000L;
+    /** 快速轮询截止时刻；0 表示已经进稳定态。*/
+    private long statusFastUntil;
     private Handler statusTickHandler;
     private Runnable statusTick;
 
@@ -335,7 +346,8 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             return;
         }
         // 先清掉其余页，避免来回切之后叠在下面抢事件
-        View[] all = {b.pageDevices, b.pageMore, b.pageLibrary, b.pageVoice};
+        View[] all = {b.pageDevices.getRoot(), b.pageMore.getRoot(),
+                b.pageLibrary, b.pageVoice};
         for (View v : all) {
             if (v == null || v == in) continue;
             v.animate().cancel();
@@ -408,9 +420,9 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             case BottomTabs.TAB_VOICE:
                 return ensureVoice();
             case BottomTabs.TAB_MORE:
-                return b.pageMore;
+                return b.pageMore.getRoot();
             default:
-                return b.pageDevices;
+                return b.pageDevices.getRoot();
         }
     }
 
@@ -422,9 +434,9 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             case BottomTabs.TAB_VOICE:
                 return voicePage == null ? null : b.pageVoice;
             case BottomTabs.TAB_MORE:
-                return b.pageMore;
+                return b.pageMore.getRoot();
             default:
-                return b.pageDevices;
+                return b.pageDevices.getRoot();
         }
     }
 
@@ -503,8 +515,8 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         // v548：首页自己的浏览状态也存下来 —— 以前转屏后搜索收起、关键词清空、
         // 排序回默认，而映射总览已经能保留，两页口径不一致。
         if (b == null) return;
-        outState.putString(KEY_Q, b.searchBox.getText().toString());
-        outState.putBoolean(KEY_Q_OPEN, b.searchRow.getVisibility() == View.VISIBLE);
+        outState.putString(KEY_Q, b.pageDevices.searchBox.getText().toString());
+        outState.putBoolean(KEY_Q_OPEN, b.pageDevices.searchRow.getVisibility() == View.VISIBLE);
         outState.putInt(KEY_SORT, sortField);
         outState.putBoolean(KEY_SORT_DESC, sortDesc);
         outState.putBoolean(KEY_ROOM, roomView);
@@ -534,10 +546,10 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         roomView = st.getBoolean(KEY_ROOM, false);
         String q = st.getString(KEY_Q, "");
         filter = q == null ? "" : q.trim();
-        b.searchBox.setText(filter);
-        b.searchRow.setVisibility(st.getBoolean(KEY_Q_OPEN, false)
+        b.pageDevices.searchBox.setText(filter);
+        b.pageDevices.searchRow.setVisibility(st.getBoolean(KEY_Q_OPEN, false)
                 ? View.VISIBLE : View.GONE);
-        b.searchClear.setVisibility(filter.isEmpty() ? View.GONE : View.VISIBLE);
+        b.pageDevices.searchClear.setVisibility(filter.isEmpty() ? View.GONE : View.VISIBLE);
         syncFilterChips();
         updateSearchHit();
     }
@@ -548,39 +560,39 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
      */
     private void bindListAndGestures() {
         adapter = new DeviceAdapter();
-        b.deviceList.setLayoutManager(new LinearLayoutManager(this));
-        b.deviceList.setAdapter(adapter);
+        b.pageDevices.deviceList.setLayoutManager(new LinearLayoutManager(this));
+        b.pageDevices.deviceList.setAdapter(adapter);
         touchHelper = new ItemTouchHelper(new ReorderCallback());
-        touchHelper.attachToRecyclerView(b.deviceList);
-        tabs.bindHideOnScroll(b.deviceList);
+        touchHelper.attachToRecyclerView(b.pageDevices.deviceList);
+        tabs.bindHideOnScroll(b.pageDevices.deviceList);
     }
 
     /** 功能栏、批量栏、搜索框、「更多」页各行的点击与文本监听。*/
     private void bindActions() {
-        b.btnAdd.setOnClickListener(v -> addBlank());
-        b.btnOpenMijia.setOnClickListener(v -> openMijiaApp());
+        b.pageDevices.btnAdd.setOnClickListener(v -> addBlank());
+        b.pageDevices.btnOpenMijia.setOnClickListener(v -> openMijiaApp());
         checkCatalogQuietly();
-        b.btnSortName.setOnClickListener(v -> toggleSort(1));
-        b.btnSortTime.setOnClickListener(v -> toggleSort(2));
-        b.btnSearch.setOnClickListener(v -> {
-            boolean open = b.searchRow.getVisibility() != View.VISIBLE;
-            b.searchRow.setVisibility(open ? View.VISIBLE : View.GONE);
+        b.pageDevices.btnSortName.setOnClickListener(v -> toggleSort(1));
+        b.pageDevices.btnSortTime.setOnClickListener(v -> toggleSort(2));
+        b.pageDevices.btnSearch.setOnClickListener(v -> {
+            boolean open = b.pageDevices.searchRow.getVisibility() != View.VISIBLE;
+            b.pageDevices.searchRow.setVisibility(open ? View.VISIBLE : View.GONE);
             syncFilterChips();
             if (open) {
-                b.searchBox.requestFocus();
+                b.pageDevices.searchBox.requestFocus();
             } else {
-                b.searchBox.setText("");
-                b.searchClear.setVisibility(View.GONE);
+                b.pageDevices.searchBox.setText("");
+                b.pageDevices.searchClear.setVisibility(View.GONE);
                 updateSearchHit();
             }
         });
-        b.searchBox.addTextChangedListener(new android.text.TextWatcher() {
+        b.pageDevices.searchBox.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s1, int a, int b2, int c) { }
             @Override public void onTextChanged(CharSequence s1, int a, int b2, int c) { }
             @Override public void afterTextChanged(android.text.Editable e) {
                 filter = e == null ? "" : e.toString().trim();
-                if (b.searchClear != null) {
-                    b.searchClear.setVisibility(filter.isEmpty() ? View.GONE : View.VISIBLE);
+                if (b.pageDevices.searchClear != null) {
+                    b.pageDevices.searchClear.setVisibility(filter.isEmpty() ? View.GONE : View.VISIBLE);
                 }
                 // 150ms 内的连续输入合成一次重建；长度短时体感无差别，设备多时不掉帧
                 searchUi.removeCallbacks(searchApply);
@@ -588,18 +600,18 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             }
         });
         // v548：清除按钮与总览页一致，不用再点一次「搜索」收起才清空
-        b.searchClear.setOnClickListener(v -> {
-            b.searchBox.setText("");
+        b.pageDevices.searchClear.setOnClickListener(v -> {
+            b.pageDevices.searchBox.setText("");
             updateSearchHit();
         });
-        b.btnRoom.setOnClickListener(v -> {
+        b.pageDevices.btnRoom.setOnClickListener(v -> {
             roomView = !roomView;
             syncFilterChips();
             adapter.reload();
             lastReloadKey = reloadKey();   // v565：手势重建过就别在下次回前台再白重建一遍
         });
-        b.batchExit.setOnClickListener(v -> exitSelection());
-        b.batchAll.setOnClickListener(v -> {
+        b.pageDevices.batchExit.setOnClickListener(v -> exitSelection());
+        b.pageDevices.batchAll.setOnClickListener(v -> {
             if (cfg == null) return;
             // v561：只对「当前看得见的那批」生效。以前是全量 cfg.devices，
             // 搜索/房间视图把列表滤成 3 台时按全选会悄悄选上 30 台，
@@ -616,41 +628,41 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             refreshBatchBar();
             adapter.notifyItemRangeChanged(0, adapter.getItemCount());
         });
-        b.batchRoom.setOnClickListener(v -> batchChangeRoom());
-        b.batchModel.setOnClickListener(v -> batchChangeModel());
-        b.batchOn.setOnClickListener(v -> batchEnable(true));
-        b.batchOff.setOnClickListener(v -> batchEnable(false));
-        b.batchReset.setOnClickListener(v -> batchReset());
-        b.batchExport.setOnClickListener(v -> batchExport());
-        b.batchDelete.setOnClickListener(v -> batchDelete());
-        b.undoDo.setOnClickListener(v -> doUndo());
-        b.undoClose.setOnClickListener(v -> b.undoBar.setVisibility(View.GONE));
+        b.pageDevices.batchRoom.setOnClickListener(v -> batchChangeRoom());
+        b.pageDevices.batchModel.setOnClickListener(v -> batchChangeModel());
+        b.pageDevices.batchOn.setOnClickListener(v -> batchEnable(true));
+        b.pageDevices.batchOff.setOnClickListener(v -> batchEnable(false));
+        b.pageDevices.batchReset.setOnClickListener(v -> batchReset());
+        b.pageDevices.batchExport.setOnClickListener(v -> batchExport());
+        b.pageDevices.batchDelete.setOnClickListener(v -> batchDelete());
+        b.pageDevices.undoDo.setOnClickListener(v -> doUndo());
+        b.pageDevices.undoClose.setOnClickListener(v -> b.pageDevices.undoBar.setVisibility(View.GONE));
         updateSortButtons();   // 开局不排序：两颗都是空闲态，列表就是配置里存的原顺序
 
         // 「更多」页：状态块、总开关下面就是原来 ⋮ 菜单的逐行入口
-        b.rowShellCommand.setOnClickListener(v ->
+        b.pageMore.rowShellCommand.setOnClickListener(v ->
                 startActivity(new Intent(this, ShellCommandActivity.class)));
-        b.rowIrShellCommand.setOnClickListener(v ->
+        b.pageMore.rowIrShellCommand.setOnClickListener(v ->
                 startActivity(new Intent(this, IrShellCommandActivity.class)));
-        b.rowHealth.setOnClickListener(v ->
+        b.pageMore.rowHealth.setOnClickListener(v ->
                 startActivity(new Intent(this, HealthActivity.class)));
-        b.rowHaOverview.setOnClickListener(v ->
+        b.pageMore.rowHaOverview.setOnClickListener(v ->
                 startActivity(new Intent(this, HaOverviewActivity.class)));
-        b.rowHaSettings.setOnClickListener(v ->
+        b.pageMore.rowHaSettings.setOnClickListener(v ->
                 HaSettingsSheet.show(this, cfg, this::persist, () -> persistQuiet(), this::refreshStatus));
-        b.rowMoreSwitches.setOnClickListener(v -> GlobalSwitches.show(this, this::refreshStatus));
-        b.rowRestorePrevious.setOnClickListener(v -> restorePreviousConfig());
-        b.rowRestartScope.setOnClickListener(v -> confirmRestartScope());
-        b.rowCheckUpdate.setOnClickListener(v -> checkUpdate());
+        b.pageMore.rowMoreSwitches.setOnClickListener(v -> GlobalSwitches.show(this, this::refreshStatus));
+        b.pageMore.rowRestorePrevious.setOnClickListener(v -> restorePreviousConfig());
+        b.pageMore.rowRestartScope.setOnClickListener(v -> confirmRestartScope());
+        b.pageMore.rowCheckUpdate.setOnClickListener(v -> checkUpdate());
         // v562：启动时自动检查的开关（重开即查一次，供「刚关又想验证」的场景）
-        b.switchUpdateAuto.setChecked(updateAutoEnabled());
-        b.switchUpdateAuto.setOnCheckedChangeListener((v, on) -> {
+        b.pageMore.switchUpdateAuto.setChecked(updateAutoEnabled());
+        b.pageMore.switchUpdateAuto.setOnCheckedChangeListener((v, on) -> {
             setUpdateAutoEnabled(on);
             Toasts.show(this, getString(on ? R.string.msg_update_auto_on : R.string.msg_update_auto_off));
             if (on) checkUpdate(true);
         });
-        b.rowUsageAbout.setOnClickListener(v -> showUsageAbout());
-        b.rowImportConfig.setOnClickListener(v -> {
+        b.pageMore.rowUsageAbout.setOnClickListener(v -> showUsageAbout());
+        b.pageMore.rowImportConfig.setOnClickListener(v -> {
             // 文件 / 剪贴板共用同一套识别逻辑，入口原来拆成两个菜单项，这里合成一步
             Ui.list(this, "从哪里导入", new String[]{"从文件", "从剪贴板"}, (d, which) -> {
                 if (which == 0) importLauncher.launch("application/json");
@@ -659,7 +671,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         });
         // v555：导出入口收成一个「导出中心」：先选范围，再选落点，避免首页/批量/更多三处的
         // 导出各说各话；语音指令表和历史流水也在这里统一分流。
-        b.rowExportConfig.setOnClickListener(v -> Ui.list(this, "导出什么", new String[]{
+        b.pageMore.rowExportConfig.setOnClickListener(v -> Ui.list(this, "导出什么", new String[]{
                 "全部设备配置",
                 "到列表里多选（批量导出）",
                 "语音指令表"}, (d, which) -> {
@@ -694,7 +706,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             });
         }));
 
-        b.switchInject.setOnCheckedChangeListener((v, checked) -> {
+        b.pageMore.switchInject.setOnCheckedChangeListener((v, checked) -> {
             if (cfg == null || cfg.injectEnabled == checked) return;
             cfg.injectEnabled = checked;
             persist();
@@ -739,7 +751,11 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) pollStatusOnce();
+        if (hasFocus) {
+            // v567：从米家/小爱切回来，重新给 60 秒快速窗口
+            statusFastUntil = System.currentTimeMillis() + STATUS_FAST_WINDOW_MS;
+            pollStatusOnce();
+        }
     }
 
     /* ---------- 状态卡：前台轮询 ---------- */
@@ -752,14 +768,21 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 public void run() {
                     pollStatusOnce();
                     if (statusTickHandler != null) {
-                        statusTickHandler.postDelayed(this, STATUS_POLL_MS);
+                        statusTickHandler.postDelayed(this, statusPollDelay());
                     }
                 }
             };
         }
         statusTickHandler.removeCallbacks(statusTick);
+        // 回前台：重新进入「快速通道」，接下来 60 秒 3 秒一跳
+        statusFastUntil = System.currentTimeMillis() + STATUS_FAST_WINDOW_MS;
         statusTickHandler.postDelayed(statusTick, STATUS_POLL_MS);
         pollStatusOnce();   // 进来先对一次，别让用户盯着旧结论等 3 秒
+    }
+
+    /** 当前该按多快轮询：快速窗口内 3 秒，之后 15 秒。*/
+    private long statusPollDelay() {
+        return System.currentTimeMillis() < statusFastUntil ? STATUS_POLL_MS : STATUS_POLL_SLOW_MS;
     }
 
     private void stopStatusPoll() {
@@ -798,11 +821,11 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
      * 读的是本模块自己的 Provider（同进程），不是跨进程调用，主线程做没有 ANR 风险。
      */
     private void pollStatusOnce() {
-        if (isFinishing() || b == null || b.statusText == null) return;
+        if (isFinishing() || b == null || b.pageMore.statusText == null) return;
         try {
             String text = composeStatusText();
-            if (!text.contentEquals(b.statusText.getText())) {
-                b.statusText.setText(text);
+            if (!text.contentEquals(b.pageMore.statusText.getText())) {
+                b.pageMore.statusText.setText(text);
             }
         } catch (Throwable t) {
             Log.w("状态卡轮询失败: " + t);
@@ -866,7 +889,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     private void loadAndRefresh() {
         UiBackend.ensure(this);
         cfg = UiBackend.config();
-        b.switchInject.setChecked(cfg.injectEnabled);
+        b.pageMore.switchInject.setChecked(cfg.injectEnabled);
         applyHomeRoomOrder();
         // v564：内容没变就别整表重建。从编辑页/详情页切回来时，以前每次都会
         // notifyDataSetChanged 一遍（所有行重新绑定 + 图标重新解码），设备多时回去那一下明显发涩。
@@ -1055,17 +1078,17 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     private void refreshStatus() {
         // 文本可能已经被 3 秒轮询先写好，这里只在真的不同才替换
         String status = composeStatusText();
-        if (!status.contentEquals(b.statusText.getText())) b.statusText.setText(status);
+        if (!status.contentEquals(b.pageMore.statusText.getText())) b.pageMore.statusText.setText(status);
 
         // v449：首页只报「共 N 台」。「注入 M/N」那个比值要自己减、还要跟下面列表的行数对账，
         // 一旦不一致最容易被当成 bug（启用开关、型号有效性都能让它变），索性整条去掉。
         int enabledN = cfg.enabledDevices().size();
         // 全启用时只说总数；有停用的才补一句，少一个「（启用 N 台）」的括号
-        b.deviceCount.setText(enabledN == cfg.size()
+        b.pageDevices.deviceCount.setText(enabledN == cfg.size()
                 ? "共 " + cfg.size() + " 台"
                 : "共 " + cfg.size() + " 台 · 启用 " + enabledN);
-        b.emptyHint.setVisibility(cfg.size() == 0 ? View.VISIBLE : View.GONE);
-        b.emptyHint.setText(getString(R.string.hint_no_device)
+        b.pageDevices.emptyHint.setVisibility(cfg.size() == 0 ? View.VISIBLE : View.GONE);
+        b.pageDevices.emptyHint.setText(getString(R.string.hint_no_device)
                 + (isAnyPathActive() ? "" : "\n" + getString(R.string.msg_module_inactive)));
         refreshBatchBar();
     }
@@ -1161,8 +1184,10 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                         + "\n\n重置后可以点底部「撤销」整份还原。",
                 getString(R.string.action_reset_state), () -> {
                     Map<String, Object> before = StateBridge.readDevice(this, d.did);
-                    if (!doneReset(d.did)) {
-                        Toasts.show(this, "重置失败：钩子没连上（米家是否在运行、模块作用域是否勾选）");
+                    // v567：与详情页共用 DeviceActions.resetState，失败原因只说一种
+                    String err = DeviceActions.resetState(this, d);
+                    if (err != null) {
+                        Toasts.show(this, err);
                         return;
                     }
                     BatchUndo undo = new BatchUndo("重置状态「" + d.name + "」");
@@ -1637,10 +1662,10 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
 
     /** 字眼固定「名称 / 时间」，方向交给右边那颗固定 12dp 的双箭头，按钮宽度不跟着跳。*/
     private void updateSortButtons() {
-        b.btnSortName.setText(R.string.sort_name);
-        b.btnSortTime.setText(R.string.sort_time);
-        setSortIcon(b.btnSortName, sortField == 1);
-        setSortIcon(b.btnSortTime, sortField == 2);
+        b.pageDevices.btnSortName.setText(R.string.sort_name);
+        b.pageDevices.btnSortTime.setText(R.string.sort_time);
+        setSortIcon(b.pageDevices.btnSortName, sortField == 1);
+        setSortIcon(b.pageDevices.btnSortTime, sortField == 2);
         syncFilterChips();
     }
 
@@ -1648,13 +1673,13 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
      *  选中段亮淡绿底 + 深绿字，未选中段透明只留水波 —— 四段在同一颗胶囊里看不出边界，
      *  所以必须有明确的「哪个是开着的」。*/
     private void syncFilterChips() {
-        styleChip(b.btnSortName, sortField == 1);
-        styleChip(b.btnSortTime, sortField == 2);
+        styleChip(b.pageDevices.btnSortName, sortField == 1);
+        styleChip(b.pageDevices.btnSortTime, sortField == 2);
         // v565：房间视图里排序不受理，两颗 chip 压到半透明，别让人以为点了没反应
-        b.btnSortName.setAlpha(roomView ? 0.4f : 1f);
-        b.btnSortTime.setAlpha(roomView ? 0.4f : 1f);
-        styleChip(b.btnRoom, roomView);
-        styleChip(b.btnSearch, b.searchRow.getVisibility() == View.VISIBLE);
+        b.pageDevices.btnSortName.setAlpha(roomView ? 0.4f : 1f);
+        b.pageDevices.btnSortTime.setAlpha(roomView ? 0.4f : 1f);
+        styleChip(b.pageDevices.btnRoom, roomView);
+        styleChip(b.pageDevices.btnSearch, b.pageDevices.searchRow.getVisibility() == View.VISIBLE);
     }
 
     private void styleChip(TextView v, boolean on) {
@@ -1890,9 +1915,6 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
      * 文件导入：v397 起与剪贴板共用识别逻辑。
      * 整份配置、单台设备 JSON、haMap 数组都能直接读，后续统一按 DID 增量合并。
      */
-    /** 导入文件体积上限：正常一份设备配置连附属数据也就几百 KB，2MB 已经非常宽松。*/
-    private static final long IMPORT_MAX_BYTES = 2L * 1024 * 1024;
-
     /**
      * v564：读文件 + 解析都挪到后台线程，并加体积上限。
      *
@@ -1903,29 +1925,25 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         if (uri == null) return;
         // 上一次导入没走完就取消时可能留着待还原的附属数据，别串到这一次
         pendingExtras = null;
-        new Thread(() -> {
-            final boolean[] tooLarge = new boolean[1];
-            String text = UiBackend.readTextCapped(this, uri, IMPORT_MAX_BYTES, tooLarge);
-            ClipCandidate c = null;
+        // v567：与其他三个导入入口共用 readImportText（后台读 + 统一上限 + 统一超限提示），
+        // 以前这里自己起线程、自己拼一句「文件太大」的文案，上限常量也各定义一份
+        UiBackend.readImportText(this, uri, UiBackend.IMPORT_MAX_BYTES, text -> {
+            if (isFinishing() || isDestroyed()) return;
+            ClipCandidate parsed = null;
             try {
-                if (text != null) c = recognizeClipboard(text);
+                if (text != null) parsed = recognizeClipboard(text);
             } catch (Throwable t) {
                 Log.w("导入解析失败: " + t);
             }
-            final ClipCandidate parsed = c;
-            runOnUiThread(() -> {
-                if (isFinishing() || isDestroyed()) return;
-                if (tooLarge[0]) {
-                    Toasts.show(this, "文件太大（超过 2MB），这不是一份设备配置吧？");
-                    return;
-                }
-                if (parsed == null || parsed.kind == ClipCandidate.NONE) {
-                    Toasts.show(this, getString(R.string.msg_import_failed));
-                    return;
-                }
-                actOnCandidate(parsed);
-            });
-        }, "import-reader").start();
+            if (parsed == null || parsed.kind == ClipCandidate.NONE) {
+                Toasts.show(this, getString(R.string.msg_import_failed));
+                return;
+            }
+            actOnCandidate(parsed);
+        }, () -> {
+            if (isFinishing() || isDestroyed()) return;
+            Toasts.show(this, UiBackend.tooLargeText(UiBackend.IMPORT_MAX_BYTES));
+        });
     }
 
     /** 导入脱敏配置时先打招呼：令牌要自己补回去，否则 HA 会 401。*/
@@ -1942,10 +1960,13 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
 
     private void doExport(Uri uri) {
         if (uri == null) return;
-        String json = exportJson(exportRedacted);
-        boolean ok = UiBackend.writeText(this, uri, json);
-        Toasts.show(this, getString(ok ? R.string.msg_exported : R.string.msg_export_failed)
-                + (exportRedacted ? "（令牌已脱敏，分享用）" : "（完整备份）"));
+        final boolean redact = exportRedacted;
+        final String json = exportJson(redact);   // 拼装仍在主线程（只读 cfg 快照），写文件走后台
+        UiBackend.writeTextAsync(this, uri, json, ok -> {
+            if (isFinishing() || isDestroyed()) return;
+            Toasts.show(this, getString(ok ? R.string.msg_exported : R.string.msg_export_failed)
+                    + (redact ? "（令牌已脱敏，分享用）" : "（完整备份）"));
+        });
     }
 
     private boolean exportRedacted = true;
@@ -2550,18 +2571,18 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
 
     private void refreshBatchBar() {
         if (b == null) return;
-        b.batchBar.setVisibility(selectionMode ? View.VISIBLE : View.GONE);
+        b.pageDevices.batchBar.setVisibility(selectionMode ? View.VISIBLE : View.GONE);
         if (!selectionMode) return;
         List<String> vis = adapter == null ? new ArrayList<String>() : adapter.visibleDids();
         int visible = vis.size();
         // 有筛选/房间视图时把「看得见的几台」也写出来，别让人以为选中数算错了
         if (visible > 0 && cfg != null && visible < cfg.devices.size()) {
-            b.batchCount.setText("已选 " + selected.size() + " 台（当前可见 " + visible + " 台）");
+            b.pageDevices.batchCount.setText("已选 " + selected.size() + " 台（当前可见 " + visible + " 台）");
         } else {
-            b.batchCount.setText("已选 " + selected.size() + " 台");
+            b.pageDevices.batchCount.setText("已选 " + selected.size() + " 台");
         }
         boolean all = visible > 0 && selected.containsAll(vis);
-        b.batchAll.setText(all ? "全不选" : "全选");
+        b.pageDevices.batchAll.setText(all ? "全不选" : "全选");
     }
 
     private List<SimDevice> selectedDevices() {
@@ -2675,27 +2696,19 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                     for (SimDevice dev : list) {
                         // v559：先留一份覆盖值，撤销才有东西可写回
                         undo.stateBefore.put(dev.did, StateBridge.readDevice(this, dev.did));
-                        if (doneReset(dev.did)) ok++;
+                        if (DeviceActions.resetState(this, dev) == null) ok++;
                     }
                     if (ok > 0) {
                         pushUndo(undo);
                         showUndoBar();
                     }
                     Toasts.show(this, ok == list.size() ? "已重置 " + ok + " 台"
-                            : "已重置 " + ok + " 台，" + (list.size() - ok) + " 台失败（钩子未连上？）");
+                            : "已重置 " + ok + " 台，" + (list.size() - ok) + " 台读不到本地状态");
                     exitSelection();
                     refreshStatus();
                     // 重置只动运行状态，列表行不依赖它：定向刷新即可，不必整表重建
                     adapter.notifyRowsChanged();
                 }, null);
-    }
-
-    private boolean doneReset(String did) {
-        try {
-            return StateBridge.resetDevice(this, did);
-        } catch (Throwable ignored) {
-            return false;
-        }
     }
 
     private void batchEnable(boolean on) {
@@ -2753,7 +2766,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     private void updateSearchHit() {
         if (b == null) return;
         if (filter == null || filter.isEmpty()) {
-            b.searchHit.setVisibility(View.GONE);
+            b.pageDevices.searchHit.setVisibility(View.GONE);
             return;
         }
         int n = adapter == null ? 0 : adapter.countShown();
@@ -2771,11 +2784,11 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                     showModelMatches();
                 }
             }, base, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            b.searchHit.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
-            b.searchHit.setHighlightColor(android.graphics.Color.TRANSPARENT);
+            b.pageDevices.searchHit.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+            b.pageDevices.searchHit.setHighlightColor(android.graphics.Color.TRANSPARENT);
         }
-        b.searchHit.setText(sb);
-        b.searchHit.setVisibility(View.VISIBLE);
+        b.pageDevices.searchHit.setText(sb);
+        b.pageDevices.searchHit.setVisibility(View.VISIBLE);
     }
 
     /** 当前搜索词在型号目录里的命中（目录还没加载就返回空，不为了搜索去同步加载）。*/
@@ -2823,11 +2836,11 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         }
         if (list.size() > show) names.append(" 等 ").append(list.size()).append(" 台");
         final BatchUndo undo = new BatchUndo("批量删除 " + list.size() + " 台");
+        // v567：后果说明与单台删除共用一份（以前这句说「只是模块配置、重启后消失」，
+        // 和单台的「云端解绑、自动化失效」互相打脸）
         Ui.confirm(this, "删除 " + list.size() + " 台设备",
-                "将删除：" + names + "\n\n"
-                        + "删掉的只是模块里的模拟设备配置，米家那边重启后会跟着消失。"
-                        + "删错了可以点「撤销」，也可以到底部「更多」→「恢复上一版配置」。",
-                "删除", () -> {
+                DeviceActions.deleteConfirmText(this, list.size(), "将删除：" + names),
+                getString(R.string.action_delete), () -> {
                     // v558：跟单台删除共用 DeviceActions.deleteMany —— 落库一次、
                     // 状态机复位与语音清理一口价，撤销靠回执里的原位置插回
                     List<DeviceActions.DeleteReceipt> receipts =
@@ -2864,7 +2877,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         undoStack.clear();
         undoRestoredFromDisk = false;
         UndoStore.save(this, undoStack, cfg);
-        if (b != null && b.undoBar != null) b.undoBar.setVisibility(View.GONE);
+        if (b != null && b.pageDevices.undoBar != null) b.pageDevices.undoBar.setVisibility(View.GONE);
     }
 
     private void pushUndo(BatchUndo u) {
@@ -2907,15 +2920,15 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     private void showUndoBar() {
         BatchUndo top = peekUndo();
         if (b == null || top == null) {
-            if (b != null) b.undoBar.setVisibility(View.GONE);
+            if (b != null) b.pageDevices.undoBar.setVisibility(View.GONE);
             return;
         }
         int rest = undoStack.size() - 1;
-        b.undoText.setText("刚改了：" + top.label
+        b.pageDevices.undoText.setText("刚改了：" + top.label
                 + (rest > 0 ? "（还能再退 " + rest + " 步）" : "")
                 + (undoRestoredFromDisk ? "（重启后仅保留最近两步）" : "")
                 + "　点右边可还原");
-        b.undoBar.setVisibility(View.VISIBLE);
+        b.pageDevices.undoBar.setVisibility(View.VISIBLE);
     }
 
     /** 还原上一步：按 did 把房间名、启用状态写回操作之前，然后落盘。*/
@@ -2926,7 +2939,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         }
         BatchUndo u = undoStack.pop();
         UndoStore.save(this, undoStack, cfg);
-        b.undoBar.setVisibility(View.GONE);
+        b.pageDevices.undoBar.setVisibility(View.GONE);
         if (u.restoreJson != null) {
             undoImport(u);
             return;

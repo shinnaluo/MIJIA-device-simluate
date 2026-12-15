@@ -1362,24 +1362,40 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
         return !model.isEmpty() && SpecRepository.importSpec(this, model, o.toString());
     }
 
-    void doExportSpecs(Uri uri) {
+    /**
+     * 导出全库 spec。
+     *
+     * <p>v567：整件事挪到后台。以前是在 {@code onActivityResult} 里同步跑完：
+     * 遍历几百个型号、每个型号都要从磁盘读一份 spec，再 {@code toString(2)} 拼成
+     * 几百 KB 的 JSON，最后写 SAF 流 —— 四步全在主线程，选完保存位置界面就定住。</p>
+     */
+    void doExportSpecs(final Uri uri) {
         if (uri == null) return;
-        List<String> known = new ArrayList<>(SpecRepository.knownModels(this));
-        java.util.Collections.sort(known);
-        JSONArray out = new JSONArray();
-        for (String model : known) {
-            MiotSpec spec = SpecRepository.forModel(this, model);
-            if (spec != null && spec.raw() != null && spec.raw().length() > 0) out.put(spec.raw());
-        }
-        String text;
-        try {
-            text = out.toString(2);
-        } catch (org.json.JSONException e) {
-            text = out.toString();   // 缩进失败不影响内容，退化成单行
-        }
-        boolean ok = UiBackend.writeText(this, uri, text);
-        Toasts.show(this, ok ? getString(R.string.msg_exported) + " " + out.length() + " 个"
-                : getString(R.string.msg_export_failed));
+        new Thread(() -> {
+            String msg;
+            try {
+                List<String> known = new ArrayList<>(SpecRepository.knownModels(host));
+                java.util.Collections.sort(known);
+                JSONArray out = new JSONArray();
+                for (String model : known) {
+                    MiotSpec spec = SpecRepository.forModel(host, model);
+                    if (spec != null && spec.raw() != null && spec.raw().length() > 0) out.put(spec.raw());
+                }
+                String text;
+                try {
+                    text = out.toString(2);
+                } catch (org.json.JSONException e) {
+                    text = out.toString();   // 缩进失败不影响内容，退化成单行
+                }
+                boolean ok = UiBackend.writeText(host, uri, text);
+                msg = ok ? getString(R.string.msg_exported) + " " + out.length() + " 个"
+                        : getString(R.string.msg_export_failed);
+            } catch (Throwable t) {
+                msg = getString(R.string.msg_export_failed);
+            }
+            final String finalMsg = msg;
+            runOnUiThread(() -> Toasts.show(host, finalMsg));
+        }, "export-specs").start();
     }
 
     /* ---------- 行操作 ---------- */

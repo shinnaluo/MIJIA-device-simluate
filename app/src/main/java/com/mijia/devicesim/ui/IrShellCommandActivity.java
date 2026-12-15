@@ -86,7 +86,7 @@ public class IrShellCommandActivity extends CommandPage {
         b = ActivityIrShellCommandBinding.inflate(getLayoutInflater());
         setContentView(b.getRoot());
         EdgeToEdge.apply(this);
-        setTitle("生成红外Shell命令");
+        setTitle(R.string.title_ir_shell_command);
 
         b.spCap.setPopupBackgroundResource(R.drawable.bg_glass_popup);
         b.spCap.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {

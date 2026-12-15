@@ -156,7 +156,7 @@ public class ShellCommandActivity extends CommandPage {
         b = ActivityShellCommandBinding.inflate(getLayoutInflater());
         setContentView(b.getRoot());
         EdgeToEdge.apply(this);
-        setTitle("生成米家Shell命令");
+        setTitle(R.string.title_shell_command);
 
         b.spMode.setAdapter(modeAdapter());
         b.spOp.setAdapter(adapter("set 设置值", "call 调用动作", "toggle 翻转", "reset 恢复初值"));
