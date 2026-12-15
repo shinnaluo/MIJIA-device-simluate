@@ -678,9 +678,9 @@ public class DeviceDetailActivity extends SimActivity {
             addUsageRow("同型号", "count", same.size() + " 台（启用 " + enabled + " 台）");
         }
 
-        // 最近调用这段依赖调用流水（Provider 里最多 1MB），以前在主线程读一次再全量解析三遍。
+        // 最近调用这段依赖调用流水（Provider 里最多 200 条），以前在主线程读一次再全量解析三遍。
         // v570：先占一行「读取中」，读到再回填，页面打开不再等日志。
-        final RowDetailFieldBinding logRow = addUsageRow("最近调用", "log", "读取中…");
+        final RowDetailFieldBinding logRow = addUsageRow("最近调用", "log", getString(R.string.msg_loading));
         final boolean noDevices = same.isEmpty();
         CallLogCache.load(this, rawLog -> {
             if (isFinishing() || isDestroyed() || logRow.getRoot().getParent() == null) return;

@@ -61,6 +61,7 @@
     <string name="label_mac">MAC 地址</string>
 
     <string name="hint_no_device">还没有设备。点「新增设备」挑个型号开始。</string>
+    <string name="msg_loading">读取中…</string>
     <string name="msg_module_inactive">LSPosed 里启用本模块并勾选米家，再重启米家。</string>
 
     <string name="dlg_unsaved_title">还没保存</string>

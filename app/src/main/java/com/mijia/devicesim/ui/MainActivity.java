@@ -1107,10 +1107,15 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         refreshBatchBar();
     }
 
-    /** 三路里有没有一条是活的；空列表提示用它决定要不要补一句「去启用模块」。*/
+    /** 三路里有没有一条是活的；空列表提示用它决定要不要补一句「去启用模块」。
+     *
+     *  <p>v571：这里原来直接 {@code UiBackend.voiceCaptures(this)}，等于绕过了上面那个
+     *  10 秒缓存 —— refreshStatus（3 秒一跳的轮询里也会走）每跳都在主线程读一整份流水。
+     *  条数只是「有没有」的信号，走缓存版即可，切回前台时 {@link #invalidateSlowSignals()}
+     *  会把缓存清掉重读。</p>*/
     private boolean isAnyPathActive() {
         return UiBackend.hostInjected(this) || UiBackend.moduleActive()
-                || UiBackend.voiceCaptures(this) > 0;
+                || voiceCapturesCached() > 0;
     }
 
 

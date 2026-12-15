@@ -279,7 +279,11 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
                 + (disabled > 0 ? "（" + disabled + " 条停用）" : "")));
         statusBody.addView(kv("配置来源", sourceName(cfg.source)));
         statusBody.addView(kv("模糊匹配", "开（同音错字 / 倒装 / 中文数字；开关与数字严格区分）"));
-        statusBody.addView(kv("HA 连接", haStatus()));
+        // v571：这一行原来在 render 里同步读整份调用流水，每点一次「停用 / 改 / 删」都在
+        // 主线程跨进程读一遍。现在先占位，流水走 CallLogCache 回来再填。
+        TextView haRow = kv("HA 连接", getString(R.string.msg_loading));
+        statusBody.addView(haRow);
+        fillHaStatus(haRow);
         statusBody.addView(kv("自定义别名", cfg.aliases.isEmpty() ? "无"
                 : cfg.aliases.size() + " 组设备"));
         statusBody.addView(kv("默认指令", cfg.defaults.isEmpty() ? "无"
@@ -324,14 +328,30 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         // ---- 实测诊断：v331 明细默认折叠，展开也只列最近 5 条 ----
         mList.addView(section("实测诊断（喊话后看这里）"));
         LinearLayout diag = card();
+        // v571：诊断区只在停留本页时每 1.5s 自动刷一次；用户刚喊完一句想立刻看到结果时
+        // 没法手动催一次，现在标题行右侧给一个「刷新」。
+        LinearLayout diagHead = new LinearLayout(this);
+        diagHead.setOrientation(LinearLayout.HORIZONTAL);
+        diagHead.setGravity(Gravity.CENTER_VERTICAL);
         final TextView diagToggle = text(mDiagExpanded ? "明细（最近5条）▴" : "明细（最近5条）▾",
                 13, true, C_ACCENT);
+        diagToggle.setLayoutParams(weight(1f));
         diagToggle.setOnClickListener(v -> {
             mDiagExpanded = !mDiagExpanded;
             diagToggle.setText(mDiagExpanded ? "明细（最近5条）▴" : "明细（最近5条）▾");
             if (mDiagText != null) fillDiagnosis(mDiagText);
         });
-        diag.addView(diagToggle);
+        TextView refresh = text("刷新", 13, true, C_ACCENT);
+        refresh.setPadding(Ui.dp(host, Ui.SPACE_M), 0, 0, 0);
+        refresh.setOnClickListener(v -> {
+            if (mDiagText != null) CallLogCache.reload(this, raw -> {
+                if (host.isFinishing() || host.isDestroyed() || mDiagText == null) return;
+                fillDiagnosis(mDiagText, raw);
+            });
+        });
+        diagHead.addView(diagToggle);
+        diagHead.addView(refresh);
+        diag.addView(diagHead);
         mDiagText = text("", 14, false, C_TEXT);
         mDiagText.setLineSpacing(Ui.dp(host, Ui.SPACE_XS), 1.15f);
         diag.addView(mDiagText);
@@ -940,7 +960,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
     /**
      * 读实测调用流水，过滤语音相关记录，给出诊断结论。
      *
-     * <p>v570：流水在 Provider 里最多 1MB，而这段以前挂在 render() 里同步跑 ——
+     * <p>v570：流水在 Provider 里最多 200 条，而这段以前挂在 render() 里同步跑 ——
      * 每点一次「停用 / 改 / 删」重画一次页面，就在主线程解析一遍全量日志。
      * 现在走 {@link CallLogCache}：2 秒内复用缓存，过期则后台读、回主线程回填。</p>
      */
@@ -2212,25 +2232,65 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
      * 和设置面板的健康度、体检页的实测三处结论可能互相打脸。现在读调用流水里的
      * 健康条目（{@link HaHealth}），地址 + 同步结果一起给，没跑过同步就明说「未知」。</p>
      */
-    private String haStatus() {
+    /**
+     * 状态卡「HA 连接」的落位：先填地址部分，健康度等流水回来再补。
+     *
+     * <p>v571：原来整行由 {@code haStatus()} 同步算，其中最贵的一步是读整份调用流水，
+     * 而这行挂在 render 里 —— 页面上任何一次点按都会重画、都会在主线程跨进程读一遍日志。
+     * 现在地址部分（配置 + 老 ha.json 兜底，都是本地小文件）当场算，
+     * 流水走 {@link CallLogCache}：2 秒内命中就直接显示，否则先写「读取中…」。</p>
+     */
+    private void fillHaStatus(final TextView row) {
+        final String where = haWhere();
+        if (where == null) {
+            row.setText(composeHaStatus("未配置（口令能命中但无法下发）", row));
+            return;
+        }
+        String hit = CallLogCache.peek();
+        if (hit != null) {
+            row.setText(composeHaStatus(haStatusLine(where, hit), row));
+            return;
+        }
+        row.setText(composeHaStatus(where + " · " + getString(R.string.msg_loading), row));
+        CallLogCache.load(this, raw -> {
+            if (host.isFinishing() || host.isDestroyed()) return;
+            if (row.getParent() == null) return;
+            row.setText(composeHaStatus(haStatusLine(where, raw), row));
+        });
+    }
+
+    /** 地址来源：填了地址就报地址，否则报老用户手动 push 的 ha.json，都没有就是 null。*/
+    private String haWhere() {
         try {
             SimConfig cfg = ConfigRepository.current();
             String base = cfg == null ? null : cfg.haBaseUrl;
-            String where;
-            if (!TextUtils.isEmpty(base)) {
-                where = base;
-            } else if (!TextUtils.isEmpty(ConfigChannel.rootFile("ha.json"))) {
-                // 兜底：老用户手动 push 的 ha.json
-                where = "ha.json";
-            } else {
-                return "未配置（口令能命中但无法下发）";
-            }
-            HaHealth.Status st = HaHealth.read(System.currentTimeMillis(),
-                    ConfigChannel.readCallLog(this));
+            if (!TextUtils.isEmpty(base)) return base;
+            // 兜底：老用户手动 push 的 ha.json（小文件，同步读一次不心疼）
+            return TextUtils.isEmpty(ConfigChannel.rootFile("ha.json")) ? null : "ha.json";
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private String haStatusLine(String where, String rawLog) {
+        try {
+            HaHealth.Status st = HaHealth.read(System.currentTimeMillis(), rawLog);
             return where + " · " + HaHealth.describe(st);
         } catch (Throwable t) {
-            return "未知";
+            return where + " · 未知";
         }
+    }
+
+    /**
+     * 把「键：值」两段字色贴回去。kv() 建行时用了两段 ForegroundColorSpan，
+     * 直接 setText 会把颜色一起抹掉，所以这里按同样的分段重建一次。
+     */
+    private SpannableString composeHaStatus(String value, TextView row) {
+        SpannableString s = new SpannableString("HA 连接：" + value);
+        int colon = "HA 连接".length() + 1;
+        s.setSpan(new ForegroundColorSpan(C_SUB), 0, colon, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        s.setSpan(new ForegroundColorSpan(C_TEXT), colon, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return s;
     }
 
     private LinearLayout card() {
