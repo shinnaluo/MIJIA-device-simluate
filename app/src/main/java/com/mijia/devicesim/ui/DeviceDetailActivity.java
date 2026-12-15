@@ -170,12 +170,14 @@ public class DeviceDetailActivity extends SimActivity {
      * 没变化一个控件都不碰，所以不会引起重绘/掉帧。
      */
     private static final long LIVE_TICK_MS = 2000L;
+    /** v582：属性区收起时没人看这些值，心跳降到 12 秒一拍（只是「万一展开了」的兜底）。*/
+    private static final long LIVE_TICK_IDLE_MS = 12000L;
     private final android.os.Handler liveTick = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable liveTickTask = new Runnable() {
         @Override
         public void run() {
             pollLiveOnce();
-            liveTick.postDelayed(this, LIVE_TICK_MS);
+            liveTick.postDelayed(this, statusPropsExpanded ? LIVE_TICK_MS : LIVE_TICK_IDLE_MS);
         }
     };
     /** 渲染属性行时记下「属性 → 行」，心跳只改文字，不重建视图。*/
@@ -185,6 +187,8 @@ public class DeviceDetailActivity extends SimActivity {
 
     private void pollLiveOnce() {
         if (isFinishing() || did == null || did.trim().isEmpty()) return;
+        // v582：属性区收起时没有可更新的行，读回来也只能丢掉 —— 省掉这次跨进程读
+        if (!statusPropsExpanded) return;
         final String target = did;
         try {
             pool.execute(() -> {
@@ -387,22 +391,26 @@ public class DeviceDetailActivity extends SimActivity {
         }
         boolean before = dev.enabled;
         dev.enabled = checked;
-        if (!UiBackend.save(this, cfg)) {
-            dev.enabled = before;
-            statusFilling = true;
-            b.statusEnable.setChecked(before);
-            statusFilling = false;
-            Toasts.show(this, Ui.saveFail(this, R.string.what_enable));
-            return;
-        }
-        ConfigChannel.notifyConfigChanged(this);
-        // v566：和「批量启停」一样进撤销栈（交给首页认领），单台开关也能退回
-        MainActivity.BatchUndo undo = new MainActivity.BatchUndo(getString(checked
-                ? R.string.undo_enable_device : R.string.undo_disable_device, dev.name));
-        undo.enabled.put(dev.did, before);
-        UndoStore.savePending(this, undo, null);
-        b.statusSummary.setText(checked ? R.string.detail_status_enabled
-                : R.string.detail_status_disabled);
+        // v582：落盘挪到后台，失败再回滚开关并说明原因
+        UiBackend.saveAsync(this, cfg, ok -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (!ok) {
+                dev.enabled = before;
+                statusFilling = true;
+                b.statusEnable.setChecked(before);
+                statusFilling = false;
+                Toasts.show(this, Ui.saveFail(this, R.string.what_enable));
+                return;
+            }
+            ConfigChannel.notifyConfigChanged(this);
+            // v566：和「批量启停」一样进撤销栈（交给首页认领），单台开关也能退回
+            MainActivity.BatchUndo undo = new MainActivity.BatchUndo(getString(checked
+                    ? R.string.undo_enable_device : R.string.undo_disable_device, dev.name));
+            undo.enabled.put(dev.did, before);
+            UndoStore.savePending(this, undo, null);
+            b.statusSummary.setText(checked ? R.string.detail_status_enabled
+                    : R.string.detail_status_disabled);
+        });
     }
 
     private void applySpecFold() {
@@ -604,20 +612,24 @@ public class DeviceDetailActivity extends SimActivity {
                 com.mijia.devicesim.core.DeviceOrder.liftPinned(new java.util.ArrayList<>(cfg.devices));
         cfg.devices.clear();
         cfg.devices.addAll(ordered);
-        if (!UiBackend.save(this, cfg)) {
-            dev.pinned = !dev.pinned;   // 写不进去就把开关退回去，别让界面说假话
-            Toasts.show(this, getString(R.string.msg_save_failed));
-            return;
-        }
-        MainActivity.BatchUndo undo = new MainActivity.BatchUndo(dev.pinned
-                ? "置顶「" + SimDevice.plainName(dev.name, dev.model) + "」"
-                : "取消置顶「" + SimDevice.plainName(dev.name, dev.model) + "」");
-        undo.order = before;
-        if (dev.did != null && devBefore != null) undo.devicesBefore.put(dev.did, devBefore);
-        UndoStore.savePending(this, undo, null);
-        Toasts.show(this, dev.pinned
-                ? "已置顶「" + SimDevice.plainName(dev.name, dev.model) + "」，排序时也留在最前"
-                : "已取消置顶「" + SimDevice.plainName(dev.name, dev.model) + "」");
+        // v582：顺序重排后整份配置落盘，挪到后台执行
+        UiBackend.saveAsync(this, cfg, ok -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (!ok) {
+                dev.pinned = !dev.pinned;   // 写不进去就把开关退回去，别让界面说假话
+                Toasts.show(this, getString(R.string.msg_save_failed));
+                return;
+            }
+            MainActivity.BatchUndo undo = new MainActivity.BatchUndo(dev.pinned
+                    ? "置顶「" + SimDevice.plainName(dev.name, dev.model) + "」"
+                    : "取消置顶「" + SimDevice.plainName(dev.name, dev.model) + "」");
+            undo.order = before;
+            if (dev.did != null && devBefore != null) undo.devicesBefore.put(dev.did, devBefore);
+            UndoStore.savePending(this, undo, null);
+            Toasts.show(this, dev.pinned
+                    ? "已置顶「" + SimDevice.plainName(dev.name, dev.model) + "」，排序时也留在最前"
+                    : "已取消置顶「" + SimDevice.plainName(dev.name, dev.model) + "」");
+        });
     }
 
     private void exportThis(final SimDevice dev) {

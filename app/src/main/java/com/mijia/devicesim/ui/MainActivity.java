@@ -2765,18 +2765,21 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                         + "\n\n重置后米家面板会回到初始值，点「撤销」可整份还原。",
                 "重置", () -> {
                     BatchUndo undo = new BatchUndo("重置 " + list.size() + " 台的实时状态");
-                    int ok = 0;
+                    // v582：原来是「每台读一次快照 + 每台写一次状态」，都是整份 state.json 的
+                    // 跨进程读改写；勾 30 台就是 60 次，全在主线程。现在整批读一次、写一次。
+                    java.util.List<String> dids = new java.util.ArrayList<String>();
                     for (SimDevice dev : list) {
-                        // v559：先留一份覆盖值，撤销才有东西可写回
-                        undo.stateBefore.put(dev.did, StateBridge.readDevice(this, dev.did));
-                        if (DeviceActions.resetState(this, dev) == null) ok++;
+                        if (dev.did != null && !dev.did.trim().isEmpty()) dids.add(dev.did);
                     }
-                    if (ok > 0) {
+                    // v559：先留一份覆盖值，撤销才有东西可写回
+                    undo.stateBefore.putAll(StateBridge.readDevices(this, dids));
+                    boolean ok = StateBridge.resetDevices(this, dids);
+                    if (ok) {
                         pushUndo(undo);
                         showUndoBar();
                     }
-                    Toasts.show(this, ok == list.size() ? "已重置 " + ok + " 台"
-                            : "已重置 " + ok + " 台，" + (list.size() - ok) + " 台读不到本地状态");
+                    Toasts.show(this, ok ? "已重置 " + dids.size() + " 台"
+                            : "重置失败：本地状态写不进去，未做任何修改");
                     exitSelection();
                     refreshStatus();
                     // 重置只动运行状态，列表行不依赖它：定向刷新即可，不必整表重建

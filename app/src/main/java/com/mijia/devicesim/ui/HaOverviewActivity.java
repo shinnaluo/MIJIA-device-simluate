@@ -556,15 +556,17 @@ public class HaOverviewActivity extends SimActivity {
             return;
         }
         copyUndo.clear();
-        HaMapBulk.Receipt receipt = HaMapBulk.apply(this, targets, json);
-        if (!receipt.saved) {
-            Toasts.show(this, Ui.saveFail(this, com.mijia.devicesim.R.string.what_copy));
+        HaMapBulk.applyAsync(this, targets, json, receipt -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (!receipt.saved) {
+                Toasts.show(this, Ui.saveFail(this, com.mijia.devicesim.R.string.what_copy));
+                reload();
+                return;
+            }
+            copyUndo.putAll(receipt.before);
+            Toasts.show(this, "已复制到 " + receipt.count + " 台，可撤销一次");
             reload();
-            return;
-        }
-        copyUndo.putAll(receipt.before);
-        Toasts.show(this, "已复制到 " + receipt.count + " 台，可撤销一次");
-        reload();
+        });
     }
 
     private void undoCopy() {

@@ -1514,15 +1514,19 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
         d.sort = cfg.size() + 1;
         d.addedAt = System.currentTimeMillis();
         cfg.devices.add(d);
-        if (UiBackend.save(this, cfg)) {
+        // v582：落盘挪到后台。新建这台设备要等结果才跳编辑页，所以跳转放进回调里
+        UiBackend.saveAsync(this, cfg, ok -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (!ok) {
+                Toasts.show(this, R.string.msg_save_failed);
+                return;
+            }
             Intent i = new Intent(this, DeviceEditActivity.class);
             i.putExtra(DeviceEditActivity.EXTRA_DID, d.did);
             // 型号是刚挑的，编辑页进去顺手把 spec 拉下来
             i.putExtra(DeviceEditActivity.EXTRA_AUTO_SPEC, true);
             startActivity(i);
-        } else {
-            Toasts.show(this, R.string.msg_save_failed);
-        }
+        });
     }
 
     /** spec 的设备类型决定默认接入类型，省得手工选一遍。*/
