@@ -116,6 +116,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:importantForAutofill="no"
             android:background="@drawable/bg_glass_pill_input"
             android:hint="@string/hint_call_log_filter"
             android:imeOptions="actionSearch"

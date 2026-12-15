@@ -120,7 +120,7 @@ public final class HealthCheck {
         boolean host = UiBackend.hostInjected(ctx);
         if (self || host) {
             r.checks.add(new Check(OK, "模块已生效",
-                    "米家进程" + (host ? "已载入模块，配置/注入可用" : "暂无报告，重启米家后更新；小爱语音独立按流水判定"),
+                    "米家进程" + (host ? "已载入模块，配置/注入可用" : "暂无报告，到「更多」点「重启作用域」后更新；小爱语音独立按流水判定"),
                     null));
         } else {
             r.checks.add(new Check(FAIL, "模块未生效",

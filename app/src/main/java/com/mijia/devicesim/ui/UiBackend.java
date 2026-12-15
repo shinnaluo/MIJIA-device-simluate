@@ -166,7 +166,7 @@ final class UiBackend {
         StringBuilder sb = new StringBuilder(head);
         sb.append("\n米家进程 Hook：");
         if (!"?".equals(mine) && !mine.equals(reported)) {
-            sb.append("报告版本 ").append(reported).append("（旧进程，重启米家后更新为 ")
+            sb.append("报告版本 ").append(reported).append("（旧进程，到「更多」点「重启作用域」后会更新为 ")
                     .append(mine).append("）。此版本差不影响小爱语音。");
         } else {
             sb.append("已是当前版本 ").append(reported);
@@ -207,7 +207,7 @@ final class UiBackend {
         String reported = r == null ? null : r.optString("moduleVersion", "?");
         if (reported != null && !"?".equals(mine) && !mine.equals(reported)) {
             sb.append("（与米家进程 Hook 版本 ").append(reported)
-                    .append(" 不一致，请重启米家）");
+                    .append(" 不一致，请到「更多」点「重启作用域」）");
         }
         return sb.toString();
     }

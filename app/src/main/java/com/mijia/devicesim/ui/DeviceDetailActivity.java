@@ -487,7 +487,7 @@ public class DeviceDetailActivity extends SimActivity {
                 DeviceHistoryDialog.show(this, dev);
             } else if (which == 3) {
                 Ui.confirm(this, getString(R.string.action_reset_state),
-                        "只清本地状态，不动配置和 HA 映射；重启米家后会按初始值重新起。"
+                        "只清本地状态，不动配置和 HA 映射；重启作用域后会按初始值重新起。"
                                 + "\n\n重置后可以点首页底部的「撤销」整份还原。",
                         getString(R.string.action_reset_state), () -> {
                             Map<String, Object> before = StateBridge.readDevice(this, dev.did);

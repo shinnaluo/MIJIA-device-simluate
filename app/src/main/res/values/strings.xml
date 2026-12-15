@@ -500,4 +500,6 @@
     <string name="debug_calls_truncated">显示 %1$d / 共 %2$d 条（只画最近 %3$d 条，用过滤缩小范围）</string>
     <string name="debug_calls_none">没有匹配的记录</string>
     <string name="msg_loading_table">正在读口令表…</string>
+    <!-- v575：属性行的手输框。读屏念不出「这是什么」，只能听到「编辑框」-->
+    <string name="desc_prop_input">属性值输入</string>
 </resources>
