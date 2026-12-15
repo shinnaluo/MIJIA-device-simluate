@@ -325,6 +325,7 @@ public final class DeviceCatalog {
         cacheFile(ctx).delete();
         detailsCacheFile(ctx).delete();
         DeviceCatalog c = parseAsset(ctx);
+        invalidateDetailCache();
         synchronized (DeviceCatalog.class) {
             sCached = c;
         }
@@ -492,6 +493,7 @@ public final class DeviceCatalog {
         File detailDst = detailsCacheFile(ctx);
         detailDst.delete();
         if (!detailTmp.renameTo(detailDst)) detailTmp.delete();
+        invalidateDetailCache();
         synchronized (DeviceCatalog.class) {
             sCached = fresh;
         }
@@ -660,13 +662,42 @@ public final class DeviceCatalog {
     public static JSONObject detailFields(Context ctx, String model) {
         String m = trim(model);
         if (m.isEmpty()) return null;
+        // v558：命中缓存直接返回。这条路径在米家主线程上跑（HostApiPanelHook 的百科钩子），
+        // 而文件是 17MB 的 gzip JSONL，一次顺序扫到型号可能几百毫秒，打开设备面板就是一顿。
+        JSONObject hit = DETAIL_CACHE.get(m);
+        if (hit != null) return hit;
         JSONObject fromCache = detailFromFile(detailsCacheFile(ctx), m);
-        if (fromCache != null) return fromCache;
+        if (fromCache != null) {
+            DETAIL_CACHE.put(m, fromCache);
+            return fromCache;
+        }
         try (InputStream in = ctx.getAssets().open(DETAILS_ASSET)) {
-            return detailFromStream(in, m);
+            JSONObject o = detailFromStream(in, m);
+            if (o != null) DETAIL_CACHE.put(m, o);
+            return o;
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    /**
+     * v558：详情字段的进程内缓存。
+     *
+     * <p>只缓存「查到过」的型号；查不到的不缓存，避免用户补完 spec 后还得重启界面。
+     * 32 条足够覆盖一台手机上所有模拟设备（每台一个型号），一条 JSON 最多百来个字段，
+     * 内存占用在百 KB 量级。</p>
+     */
+    private static final android.util.LruCache<String, JSONObject> DETAIL_CACHE =
+            new android.util.LruCache<String, JSONObject>(32) {
+                @Override
+                protected int sizeOf(String key, JSONObject value) {
+                    return 1;
+                }
+            };
+
+    /** 目录/详情快照被「同步米家目录」换掉时调用，否则旧字段会一直命中缓存。*/
+    public static void invalidateDetailCache() {
+        DETAIL_CACHE.evictAll();
     }
 
     private static JSONObject detailFromFile(File f, String model) {

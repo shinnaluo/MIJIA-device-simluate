@@ -327,4 +327,49 @@
     <string name="title_tab_library">型号库</string>
     <string name="title_tab_voice">语音指令表</string>
     <string name="title_tab_more">更多</string>
+
+    <!-- v558：布局里的硬编码文案收进资源，跟 Java 侧共用一个来源 -->
+    <string name="glyph_unchecked">○</string>
+    <string name="glyph_checked">✓</string>
+    <string name="tab_devices">模拟设备</string>
+    <string name="tab_library">型号库</string>
+    <string name="tab_voice">语音指令表</string>
+
+    <!-- v558：命令页与红外抓码页的说明/按钮文案，原来写死在布局里 -->
+    <string name="shell_cmd_intro">作用：不用进米家 App，在这页拼一条控制命令（set/call/toggle/reset），由模块写入米家按命令执行。可只改模拟设备状态，也可把同样的功能转发给你绑定过的真机，拼好后复制到 adb 执行，或点「发送并等回执」当场验证。</string>
+    <string name="shell_cmd_step_pick_device">1. 选设备</string>
+    <string name="shell_cmd_label_device">设备</string>
+    <string name="shell_cmd_label_mode">执行模式</string>
+    <string name="shell_cmd_label_did">DID</string>
+    <string name="shell_cmd_step_pick_action">2. 选功能</string>
+    <string name="shell_cmd_label_op">操作</string>
+    <string name="shell_cmd_label_action">功能</string>
+    <string name="shell_cmd_label_key">KEY</string>
+    <string name="shell_cmd_label_value">功能值</string>
+    <string name="shell_cmd_label_args">动作入参</string>
+    <string name="shell_cmd_step_copy">3. 复制命令</string>
+    <string name="shell_cmd_copy_content">content call（Base64 载荷）</string>
+    <string name="shell_cmd_copy_broadcast">am broadcast（免编码）</string>
+    <string name="shell_cmd_btn_copy_content">复制 content</string>
+    <string name="shell_cmd_btn_copy_broadcast">复制广播</string>
+    <string name="shell_cmd_btn_send">发送并等回执</string>
+    <string name="shell_cmd_btn_specs">看该设备功能清单</string>
+    <string name="ir_cmd_intro">作用：万能遥控里按一下已配对设备的键，模块就把这一下真实发射的红外波形（载波频率 + 整段脉冲）抄下来，拼成一条 adb shell service call 命令。拿去就能直接发射，不需要 root、不需要再进万能遥控。</string>
+    <string name="ir_cmd_step_capture">1. 先抓一段码</string>
+    <string name="ir_cmd_how_to">① LSPosed 作用域里勾选「万能遥控」，再强制停止并重开万能遥控（只做一次）。\n② 点「打开万能遥控」，进空调/电视等已配对设备，按一下想复刻的键。\n③ 回到本页点「刷新」，刚按的那一段就会出现在下面。\n\n原理：模块挂在万能遥控进程的红外发射口上，按键时把频率和脉冲抄一份存进模块；不联网、不上传，只在本机。</string>
+    <string name="ir_cmd_btn_open_remote">打开万能遥控</string>
+    <string name="ir_cmd_btn_refresh">刷新抓码</string>
+    <string name="ir_cmd_step_pick_code">2. 选一段抓到的码</string>
+    <string name="ir_cmd_label_codes">抓到的码</string>
+    <string name="ir_cmd_btn_clear">清空抓码列表</string>
+    <string name="ir_cmd_step_generate">3. 生成命令</string>
+    <string name="ir_cmd_generate_hint">service call consumer_ir（按本机安卓版本生成参数）</string>
+    <string name="ir_cmd_btn_copy">复制命令</string>
+    <string name="ir_cmd_btn_send_local">本机试发</string>
+    <string name="batch_change_model">改型号</string>
+    <string name="batch_model_title">批量改型号（%1$d 台）</string>
+    <string name="batch_model_hint">型号，例如 zhimi.airpurifier.mb3</string>
+    <string name="batch_model_note">型号决定这台设备的属性表（spec）和能在详情页控制什么。改完请到详情页确认功能清单；映射到 HA 的实体名可能对不上新型号，需要重新映射。可撤销。</string>
+    <string name="msg_model_empty">型号不能为空</string>
+    <string name="msg_inject_off_hint">总开关「向米家注入模拟设备」关着，先打开它这台才会出现在米家</string>
 </resources>

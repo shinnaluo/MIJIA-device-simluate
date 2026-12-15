@@ -9,6 +9,7 @@ import android.app.Activity;
 import com.mijia.devicesim.core.ConfigChannel;
 import com.mijia.devicesim.core.HaOverview;
 import com.mijia.devicesim.core.DeviceClone;
+import com.mijia.devicesim.core.DeviceOrder;
 import com.mijia.devicesim.core.SimConfig;
 import com.mijia.devicesim.core.SimDevice;
 import com.mijia.devicesim.voice.VoiceRuleStore;
@@ -59,22 +60,58 @@ public final class DeviceActions {
      * @return 成功返回回执；配置写不进去返回 null
      */
     public static DeleteReceipt delete(Activity act, SimConfig cfg, SimDevice d) {
-        if (act == null || cfg == null || d == null) return null;
-        int index = cfg.devices.indexOf(d);
-        if (index < 0) return null;
+        List<DeleteReceipt> one = deleteMany(act, cfg,
+                java.util.Collections.singletonList(d));
+        return one == null || one.isEmpty() ? null : one.get(0);
+    }
+
+    /**
+     * v558：删除多台（首页批量删除、同步删除米家侧已删、单台删除都走这里）。
+     *
+     * <p>之前同一套「从配置移除 → 复位状态机 → 清语音口令 → 落库」写了三份，
+     * 批量删除那份还是内联在 MainActivity 里，改一处忘一处就会出现「批量删完留下死口令」
+     * 这种只有批量才有的问题。统一到这里之后，落库只有一次，撤销用的原位置由回执带回去。</p>
+     *
+     * @return 成功返回每台的回执（顺序与入参一致）；配置写不进去返回 null（已回滚）
+     */
+    public static List<DeleteReceipt> deleteMany(Activity act, SimConfig cfg, List<SimDevice> devices) {
+        if (act == null || cfg == null || devices == null || devices.isEmpty()) return null;
+        // 撤销要连语音表一起还原，所以在动手之前先留一份原样
         String voice = VoiceRuleStore.rawSnapshot(act);
-        cfg.devices.remove(index);
-        resequence(cfg);
+        final List<SimDevice> gone = new ArrayList<SimDevice>();
+        final List<Integer> at = new ArrayList<Integer>();
+        for (SimDevice d : devices) {
+            if (d == null) continue;
+            int i = cfg.devices.indexOf(d);
+            if (i < 0) continue;
+            gone.add(d);
+            at.add(i);
+        }
+        if (gone.isEmpty()) return null;
+        // 从后往前删，前面记录的下标才不会因为删除而位移
+        List<Integer> order = new ArrayList<Integer>(at);
+        java.util.Collections.sort(order, java.util.Collections.reverseOrder());
+        for (int i : order) cfg.devices.remove((int) i);
+        DeviceOrder.resequence(cfg.devices);
         if (!UiBackend.save(act, cfg)) {
-            int back = Math.max(0, Math.min(index, cfg.devices.size()));
-            cfg.devices.add(back, d);
-            resequence(cfg);
+            // 写不进去就按原位插回，状态机和语音都还没动，用户看不到任何副作用
+            for (int k = 0; k < gone.size(); k++) {
+                int back = Math.max(0, Math.min(at.get(k), cfg.devices.size()));
+                cfg.devices.add(back, gone.get(k));
+            }
+            DeviceOrder.resequence(cfg.devices);
             return null;
         }
-        StateBridge.resetDevice(act, d.did);
-        boolean voiceRemoved = VoiceRuleStore.removeForDevice(act, d.did, d.name);
+        List<DeleteReceipt> out = new ArrayList<DeleteReceipt>();
+        boolean voiceRemoved = false;
+        for (int k = 0; k < gone.size(); k++) {
+            SimDevice d = gone.get(k);
+            StateBridge.resetDevice(act, d.did);
+            if (VoiceRuleStore.removeForDevice(act, d.did, d.name)) voiceRemoved = true;
+            out.add(new DeleteReceipt(d, at.get(k), voice, voiceRemoved));
+        }
         ConfigChannel.notifyConfigChanged(act);
-        return new DeleteReceipt(d, index, voice, voiceRemoved);
+        return out;
     }
 
     /**
@@ -106,7 +143,7 @@ public final class DeviceActions {
             names.add(copy.name);
             created.add(copy);
         }
-        resequence(cfg);
+        DeviceOrder.resequence(cfg.devices);
         return created;
     }
 
@@ -150,8 +187,4 @@ public final class DeviceActions {
                 + "\n不想让两台抢同一个实体，就勾选上面的「加后缀」。";
     }
 
-    private static void resequence(SimConfig cfg) {
-        if (cfg == null) return;
-        for (int i = 0; i < cfg.devices.size(); i++) cfg.devices.get(i).sort = i + 1;
-    }
 }

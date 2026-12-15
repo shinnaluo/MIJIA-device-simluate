@@ -25,6 +25,7 @@ import com.mijia.devicesim.core.MiotSpec;
 import com.mijia.devicesim.core.SimConfig;
 import com.mijia.devicesim.core.SimDevice;
 import com.mijia.devicesim.core.SpecRepository;
+import com.mijia.devicesim.core.TimeFmt;
 import com.mijia.devicesim.databinding.ActivityDebugBinding;
 import com.mijia.devicesim.databinding.RowPropBinding;
 
@@ -255,7 +256,7 @@ public class DebugActivity extends SimActivity {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < Math.min(a.length(), 60); i++) {
             JSONObject e = a.optJSONObject(i);
-            sb.append(time(e.optLong("ts"), "HH:mm:ss")).append(' ')
+            sb.append(TimeFmt.clock(e.optLong("ts"))).append(' ')
                     .append(cut(e.optString("op"), 8)).append(' ')
                     .append(e.optString("did")).append(' ')
                     .append(e.optString("key"));
@@ -292,8 +293,4 @@ public class DebugActivity extends SimActivity {
         return s.length() <= max ? s : s.substring(0, max - 1) + "…";
     }
 
-    private static String time(long ts, String pattern) {
-        if (ts <= 0) return "--:--:--";
-        return new java.text.SimpleDateFormat(pattern, Locale.ROOT).format(new java.util.Date(ts));
-    }
 }

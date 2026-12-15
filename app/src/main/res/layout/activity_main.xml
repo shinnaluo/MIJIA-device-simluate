@@ -55,7 +55,7 @@
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_seg_action"
                 android:text="@string/action_add"
-                android:textColor="#FFFFFFFF" />
+                android:textColor="@color/on_accent" />
 
             <Button
                 android:id="@+id/btn_open_mijia"
@@ -244,7 +244,8 @@
                     android:textSize="@dimen/text_14" />
             </LinearLayout>
 
-            <!-- v557：6 颗动作分两行，一行 3 颗等宽 44dp；360dp 窄屏不再挤压换行 -->
+            <!-- v557：动作分两行，一行等宽 44dp；360dp 窄屏不再挤压换行
+                 v558：第一行补「改型号」，跟改房间并列（原来只能进编辑页一台台改） -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -258,6 +259,15 @@
                     android:layout_height="@dimen/control_h"
                     android:layout_weight="1"
                     android:text="@string/batch_change_room" />
+
+                <Button
+                    android:id="@+id/batch_model"
+                    style="@style/Widget.MijiaSim.Button.Pill"
+                    android:layout_width="0dp"
+                    android:layout_height="@dimen/control_h"
+                    android:layout_marginStart="@dimen/space_6"
+                    android:layout_weight="1"
+                    android:text="@string/batch_change_model" />
 
                 <Button
                     android:id="@+id/batch_on"

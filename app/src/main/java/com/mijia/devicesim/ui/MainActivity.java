@@ -166,6 +166,24 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 // 先重载，让 cfg 反映编辑器里真正存进去的内容，再判断半成品要不要清
                 loadAndRefresh();
                 dropUnsavedBlank();
+                // v558：编辑页保存现在可撤销——它把改之前那份设备整份带回来了
+                if (r.getResultCode() != android.app.Activity.RESULT_OK || r.getData() == null) return;
+                String before = r.getData().getStringExtra(DeviceEditActivity.EXTRA_UNDO_JSON);
+                if (before == null || before.trim().isEmpty()) return;
+                SimDevice old;
+                try {
+                    old = SimDevice.fromJson(new JSONObject(before));
+                } catch (Throwable t) {
+                    return;   // 快照读不了就当没有撤销，别为此弹错
+                }
+                if (old.did == null) return;
+                SimDevice now = cfg.findByDid(old.did);
+                if (now == null) return;   // 保存后又把它删了，没什么可撤的
+                if (old.toJsonSafe().toString().equals(now.toJsonSafe().toString())) return;  // 没改动
+                BatchUndo undo = new BatchUndo("编辑「" + now.name + "」");
+                undo.devicesBefore.put(old.did, before);
+                pushUndo(undo);
+                showUndoBar();
             });
     /** 详情页删除后把回执带回首页，接进同一套撤销栈。 */
     private SimDevice pendingDetailDevice;
@@ -564,6 +582,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             adapter.notifyItemRangeChanged(0, adapter.getItemCount());
         });
         b.batchRoom.setOnClickListener(v -> batchChangeRoom());
+        b.batchModel.setOnClickListener(v -> batchChangeModel());
         b.batchOn.setOnClickListener(v -> batchEnable(true));
         b.batchOff.setOnClickListener(v -> batchEnable(false));
         b.batchReset.setOnClickListener(v -> batchReset());
@@ -784,12 +803,11 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     /** v545：确认后同步删除米家侧已删掉的那几台（从对话框回调里抽出来，别把循环塞进 lambda）。*/
     private void syncDeleteRemoved(java.util.List<SimDevice> hits) {
         if (cfg == null || hits == null || hits.isEmpty()) return;
-        for (SimDevice dev : hits) {
-            cfg.devices.remove(dev);
-            StateBridge.resetDevice(this, dev.did);
-            VoiceRuleStore.removeForDevice(this, dev.did, dev.name);
+        if (DeviceActions.deleteMany(this, cfg, hits) == null) {
+            toast("同步删除失败：配置通道不可用");
+            return;
         }
-        persist();
+        applyHomeRoomOrder();
         loadAndRefresh();
         toast("已同步删除 " + hits.size() + " 台");
     }
@@ -1006,7 +1024,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                     adapter.reload();
                     pushUndo(undo);
                     showUndoBar();
-                    restartAfterEdit("已删除「" + d.name + "」");
+                    afterEdit("已删除「" + d.name + "」");
                 });
     }
 
@@ -1337,7 +1355,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
 
     /** 拖完/删完按当前顺序重排 sort：注入顺序就是界面顺序，看得见的就是生效的。*/
     private void resequence() {
-        for (int i = 0; i < cfg.devices.size(); i++) cfg.devices.get(i).sort = i + 1;
+        if (cfg != null) DeviceOrder.resequence(cfg.devices);
     }
 
     private void persist() {
@@ -1444,7 +1462,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                         return;
                     }
                     loadAndRefresh();
-                    restartAfterEdit("已恢复上一版（" + n + " 台）");
+                    afterEdit("已恢复上一版（" + n + " 台）");
                 });
     }
 
@@ -1487,7 +1505,8 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 .setTitle("重启作用域")
                 .setMessage("强制停止你在 LSPosed 里勾选的作用域进程（米家、小爱、万能遥控），"
                         + "不会自动打开应用；下次打开才加载新 Hook，米家还会重扫一遍真设备清单。\n\n"
-                        + "改完任意配置或装新版后用。未保存的编辑不会丢失，需要 root 授权。继续？")
+                        + "改配置不需要点这里（保存后米家会热重载）；只有在换了模块版本、或米家那边"
+                        + "明显没读到新配置时才需要。重启会中断你正在用的米家/小爱。需要 root 授权，继续？")
                 .setPositiveButton("重启", (d, w) -> restartScope())
                 .setNegativeButton(Ui.cancelText(this), null)
                 .show();
@@ -1505,23 +1524,19 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     }
 
     /**
-     * v478：改完配置直接重启作用域，省掉「再点一次菜单」这一步。
-     * 界面进程不受影响（只停作用域内的宿主），所以在操作完成处就能直接调；
-     * done 传 null 表示不重复播报操作结果，只报重启结果。
+     * v558：改完配置只提示，不再顺手 force-stop 三宿主。
+     *
+     * <p>以前每次改房间 / 启停 / 删除 / 撤销 / 恢复备份都会 {@code am force-stop}
+     * 米家、小爱、万能遥控：用户正在用的界面直接黑掉，语音 Hook 还要重扫一遍，
+     * 而目的只是让米家重读一份配置——这件事 {@link UiBackend#save} 里的
+     * notifyChange 热重载已经做了，两套机制并存属于自我打架。
+     *
+     * <p>现在只有两种情况还杀进程：模块升级（新 Hook 必须换进程才生效）和
+     * 用户在「更多」里主动点「重启作用域」。
      */
-    private void restartAfterEdit(final String done) {
+    private void afterEdit(String done) {
         if (done != null) toast(done);
-        new Thread(() -> {
-            final ProcessRestarter.Result r = ProcessRestarter.restartAll();
-            runOnUiThread(() -> {
-                if (r.ok) {
-                    toast("已重启作用域，下次打开生效");
-                    markRestarted();
-                } else {
-                    toast("自动重启未完成：" + r.message + " 请手动重启作用域");
-                }
-            });
-        }, "restart-after-edit").start();
+        refreshStatusSoon();
     }
 
     /** 使用说明 + 关于 合并成一页：上半使用说明，下半版本 / 更新日志 / 仓库入口。 */
@@ -2249,7 +2264,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                         showUndoBar();
                     }
                     if (ok) {
-                        restartAfterEdit("「" + from + "」的 " + cnt + " 台已改到「" + to + "」");
+                        afterEdit("「" + from + "」的 " + cnt + " 台已改到「" + to + "」");
                     } else {
                         toast("保存失败，房间名没有改");
                     }
@@ -2329,7 +2344,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                         showUndoBar();
                     }
                     if (ok) {
-                        restartAfterEdit("已把 " + list.size() + " 台改到「" + room + "」");
+                        afterEdit("已把 " + list.size() + " 台改到「" + room + "」");
                     } else {
                         toast("保存失败，房间没有改（检查存储权限）");
                     }
@@ -2338,6 +2353,53 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     }
 
     /** v557：批量把选中设备的本地实时状态打回初始值（只动运行层，不改配置）。*/
+    /**
+     * v558：批量改型号。
+     *
+     * <p>原来只有「改房间」能批量，型号只能进编辑页一台台点 —— 而按型号重绑 spec
+     * 恰好是「一批同型号设备都要改」的场景。这里跟改房间共用一套撤销结构，
+     * 顺手提醒一句：改型号会换掉属性表，HA 里已经映射的实体名可能对不上。</p>
+     */
+    private void batchChangeModel() {
+        final List<SimDevice> list = selectedDevices();
+        if (list.isEmpty()) {
+            toast("先勾选设备");
+            return;
+        }
+        final EditText input = new UiInput(this);
+        input.setHint(getString(R.string.batch_model_hint));
+        input.setText(list.get(0).model == null ? "" : list.get(0).model);
+        input.setSelection(input.getText().length());
+        new AlertDialog.Builder(this)
+                .setTitle(getString(R.string.batch_model_title, list.size()))
+                .setMessage(getString(R.string.batch_model_note))
+                .setView(input)
+                .setPositiveButton("确定", (dlg, w) -> {
+                    String model = input.getText().toString().trim();
+                    if (model.isEmpty()) {
+                        toast(getString(R.string.msg_model_empty));
+                        return;
+                    }
+                    BatchUndo undo = new BatchUndo("批量改型号到「" + model + "」");
+                    for (SimDevice dev : list) {
+                        if (dev.did == null) continue;
+                        undo.models.put(dev.did, dev.model == null ? "" : dev.model);
+                    }
+                    for (SimDevice dev : list) dev.model = model;
+                    boolean ok = persistQuietOrdered();
+                    refreshStatus();
+                    adapter.reload();
+                    if (ok) {
+                        pushUndo(undo);
+                        showUndoBar();
+                        afterEdit("已把 " + list.size() + " 台改成「" + model + "」");
+                    } else {
+                        toast("保存失败，型号没有改（检查存储权限）");
+                    }
+                    exitSelection();
+                });
+    }
+
     private void batchReset() {
         final List<SimDevice> list = selectedDevices();
         if (list.isEmpty()) {
@@ -2386,7 +2448,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             showUndoBar();
         }
         if (ok) {
-            restartAfterEdit("已" + (on ? "启用" : "停用") + " " + list.size() + " 台");
+            afterEdit("已" + (on ? "启用" : "停用") + " " + list.size() + " 台");
         } else {
             toast("保存失败，启用状态没有改");
         }
@@ -2498,31 +2560,29 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                         + "删掉的只是模块里的模拟设备配置，米家那边重启后会跟着消失。"
                         + "删错了可以点「撤销」，也可以到底部「更多」→「恢复上一版配置」。",
                 "删除", () -> {
-                    // v549：删除前先留一份语音表原样，撤销时连口令/别名一起还原
-                    undo.restoreVoice = VoiceRuleStore.rawSnapshot(this);
-                    for (SimDevice dev : list) {
-                        int idx = cfg.devices.indexOf(dev);
-                        if (idx < 0) continue;
-                        undo.removed.add(dev);
-                        undo.removedAt.add(idx);
-                        cfg.devices.remove(idx);
-                        // 和单台删除保持一致：状态机复位 + 语音口令/别名一并清掉，
-                        // 否则批量删完会留下一堆指向已不存在设备的死口令
-                        StateBridge.resetDevice(this, dev.did);
-                        if (VoiceRuleStore.removeForDevice(this, dev.did, dev.name)) undo.voiceRemoved = true;
+                    // v558：跟单台删除共用 DeviceActions.deleteMany —— 落库一次、
+                    // 状态机复位与语音清理一口价，撤销靠回执里的原位置插回
+                    List<DeviceActions.DeleteReceipt> receipts =
+                            DeviceActions.deleteMany(this, cfg, list);
+                    if (receipts == null || receipts.isEmpty()) {
+                        toast("保存失败，设备没有删（配置通道不可用）");
+                        exitSelection();
+                        return;
                     }
-                    boolean ok = persistQuietOrdered();
+                    boolean voiceRemoved = false;
+                    for (DeviceActions.DeleteReceipt r : receipts) {
+                        undo.restoreVoice = r.voiceSnapshot;
+                        undo.removed.add(r.device);
+                        undo.removedAt.add(r.index);
+                        voiceRemoved |= r.voiceRemoved;
+                    }
+                    undo.voiceRemoved = voiceRemoved;
+                    applyHomeRoomOrder();
                     refreshStatus();
                     adapter.reload();
-                    if (ok) {
-                        pushUndo(undo);
-                        showUndoBar();
-                    }
-                    if (ok) {
-                        restartAfterEdit("已删除 " + undo.removed.size() + " 台");
-                    } else {
-                        toast("保存失败，设备没有删（配置通道不可用）");
-                    }
+                    pushUndo(undo);
+                    showUndoBar();
+                    afterEdit("已删除 " + undo.removed.size() + " 台");
                     exitSelection();
                 });
     }
@@ -2579,6 +2639,20 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             cfg.devices.addAll(u.order);
             n++;
         }
+        // 编辑页保存的撤销：整台按旧快照换回去（放在逐字段回填之前，字段级改动可以再覆盖）
+        if (!u.devicesBefore.isEmpty()) {
+            for (int i = 0; i < cfg.devices.size(); i++) {
+                SimDevice cur = cfg.devices.get(i);
+                String raw = cur.did == null ? null : u.devicesBefore.get(cur.did);
+                if (raw == null) continue;
+                try {
+                    cfg.devices.set(i, SimDevice.fromJson(new JSONObject(raw)));
+                    n++;
+                } catch (Throwable ignored) {
+                    // 快照坏了就跳过这台，别让整次撤销失败
+                }
+            }
+        }
         for (SimDevice d : cfg.devices) {
             if (d.did == null) continue;
             if (u.rooms.containsKey(d.did)) {
@@ -2587,6 +2661,10 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             }
             if (u.enabled.containsKey(d.did)) {
                 d.enabled = u.enabled.get(d.did);
+                n++;
+            }
+            if (u.models.containsKey(d.did)) {
+                d.model = u.models.get(d.did);
                 n++;
             }
         }
@@ -2603,9 +2681,9 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             else if (voice > 0) tail = "，关联的语音口令 / 别名也一并还原。";
             else tail = "。\n语音表快照没取到，口令需要到语音页重新生成。";
             toast("已撤销「" + u.label + "」：设备已插回原位" + tail);
-            restartAfterEdit(null);
+            afterEdit(null);
         } else if (ok) {
-            restartAfterEdit("已撤销「" + u.label + "」（" + n + " 处改动）");
+            afterEdit("已撤销「" + u.label + "」（" + n + " 处改动）");
         } else {
             toast("撤销没写进配置：存储读不到，改动会在重启后丢失");
         }
@@ -2661,6 +2739,14 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         final String label;
         final Map<String, String> rooms = new HashMap<String, String>();
         final Map<String, Boolean> enabled = new HashMap<String, Boolean>();
+        /** 批量改型号：did -> 改之前的型号，撤销时原样写回。*/
+        final Map<String, String> models = new HashMap<String, String>();
+        /**
+         * 编辑页保存：did -> 保存前的整台设备 JSON。
+         * 名字 / 型号 / 房间 / 启停 / 类型 / extra（HA 映射、转发）一次全还原，
+         * 比逐字段记要少写十几行，也不会漏掉新加的字段。
+         */
+        final Map<String, String> devicesBefore = new HashMap<String, String>();
         /** 批量删除的设备：撤销时按原位置插回去（越界就放末尾）。*/
         final List<SimDevice> removed = new ArrayList<SimDevice>();
         final List<Integer> removedAt = new ArrayList<Integer>();
@@ -2680,8 +2766,17 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             this.label = label;
         }
 
+        /**
+         * 这一步到底改了什么。以前只看 restoreJson / rooms / enabled，
+         * 于是「批量删除」「拖拽排序」「整组改名」这些步骤一律被判成空操作，
+         * 撤销条不会亮起来（拖动后没法撤回原位就是这么来的）。
+         */
         boolean isEmpty() {
-            return restoreJson == null && rooms.isEmpty() && enabled.isEmpty();
+            return restoreJson == null && restoreExtras == null && restoreVoice == null
+                    && rooms.isEmpty() && enabled.isEmpty() && models.isEmpty()
+                    && devicesBefore.isEmpty()
+                    && removed.isEmpty()
+                    && order == null && !renamed;
         }
     }
 
@@ -2899,7 +2994,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
 
             // 批量态：拖拽条让位给勾选框，三点与开关收起，避免误触改到单台
             i.check.setVisibility(selectionMode ? View.VISIBLE : View.GONE);
-            i.check.setText(picked ? "✓" : "○");
+            i.check.setText(picked ? R.string.glyph_checked : R.string.glyph_unchecked);
             i.check.setTextColor(ContextCompat.getColor(MainActivity.this,
                     picked ? R.color.accent : R.color.ink_muted));
             i.dragHandle.setVisibility(selectionMode || roomView ? View.GONE : View.VISIBLE);
@@ -2907,9 +3002,18 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             i.deviceSwitch.setVisibility(selectionMode ? View.GONE : View.VISIBLE);
             i.getRoot().setBackgroundResource(picked ? R.drawable.bg_glass_pill_panel : R.drawable.bg_row_input);
 
+            // v558：总开关关着时单台「已启用」是没有意义的（米家侧查不到任何模拟设备），
+            // 以前这里照样能点、也不解释，看上去像点了没反应。现在压暗 + 点一下说清楚。
+            final boolean injectOn = cfg != null && cfg.injectEnabled;
+            i.deviceSwitch.setAlpha(injectOn ? 1f : 0.45f);
             i.deviceSwitch.setOnCheckedChangeListener(null);
             i.deviceSwitch.setChecked(d.enabled);
             i.deviceSwitch.setOnCheckedChangeListener((v, checked) -> {
+                if (!injectOn) {
+                    i.deviceSwitch.setChecked(d.enabled);
+                    toast(getString(R.string.msg_inject_off_hint));
+                    return;
+                }
                 if (device != null && device.enabled != checked) {
                     device.enabled = checked;
                     persist();

@@ -81,6 +81,8 @@ public class DeviceEditActivity extends SimActivity {
     static final String EXTRA_DID = "did";
     /** v548：从首页「复制到… → 同型号已有设备」进来时，自动打开批量复制映射的弹窗。*/
     static final String EXTRA_AUTO_HA_COPY = "auto_ha_copy";
+    /** v558：保存成功后把「改之前那台设备」整份回传，首页据此提供编辑撤销。*/
+    static final String EXTRA_UNDO_JSON = "undo_json";
     /** 从型号库新建设备时带上：进来就自动把 spec 拉下来，不用再点「在线取 spec」。*/
     static final String EXTRA_AUTO_SPEC = "autoSpec";
     private static final String EXTRA_MODEL = "model";
@@ -96,6 +98,13 @@ public class DeviceEditActivity extends SimActivity {
 
     /** 进页面那一刻的内容指纹：返回时拿它跟当前值对比，判断有没有动了没保存的修改。*/
     private String savedSignature;
+    /**
+     * v558：进页面时的设备快照（JSON）。
+     *
+     * <p>编辑页保存原来完全不可撤销 —— 改错一个字段只能整份「恢复上一版配置」，
+     * 而那会把这段时间里别处的改动一起退回去。存一份自己的旧快照，首页就能只回滚这一台。</p>
+     */
+    private String deviceSnapshotBeforeEdit;
     /** 进页面时的设备名：改名后用它把旧名下的别名迁到新名。*/
     private String aliasOriginalName;
 
@@ -200,6 +209,7 @@ public class DeviceEditActivity extends SimActivity {
         }
 
         // 进页面先把「干净」的指纹记下来；之后返回时跟它比，改过就弹二次确认
+        deviceSnapshotBeforeEdit = dev.toJsonSafe().toString();
         aliasOriginalName = dev.name;
         savedSignature = contentSignature();
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
@@ -532,7 +542,7 @@ public class DeviceEditActivity extends SimActivity {
         box.addView(fwdBody);
 
         TextView intro = Ui.text(this, "把假设备的开关/动作转发给一台真设备。选好会自动对齐动作编号，"
-                + "也可手改；留空不转发。", 12, false, Ui.muted(this));
+                + "也可手改；留空不转发。开转发时 HA 映射不生效（同一台只能走一条出口）。", 12, false, Ui.muted(this));
         intro.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 6));
         fwdBody.addView(intro);
 
@@ -548,7 +558,7 @@ public class DeviceEditActivity extends SimActivity {
         fwdTargetText.setTextColor(Ui.ink(this));
         fwdTargetText.setBackgroundResource(R.drawable.bg_glass_pill_input);
         fwdTargetText.setPadding(Ui.dp(this, 14), Ui.dp(this, 8), Ui.dp(this, 14), Ui.dp(this, 8));
-        fwdTargetText.setMinimumHeight(Ui.dp(this, 44));
+        fwdTargetText.setMinimumHeight(Ui.dp(this, Ui.H_CONTROL));
         fwdTargetText.setGravity(Gravity.CENTER_VERTICAL);
         fwdTargetText.setSingleLine(true);
         fwdTargetText.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -652,7 +662,8 @@ public class DeviceEditActivity extends SimActivity {
         box.addView(haBody);
 
         TextView intro = Ui.text(this, "把模拟设备和 Home Assistant 实体双向映射：HA 改了会回写米家，"
-                + "米家操作也会下发到 HA。和真设备转发互斥，只能开一个。", 12, false, Ui.muted(this));
+                + "米家操作也会下发到 HA。和上面的真设备转发互斥，只能开一个；"
+                + "两个都开着时以转发为准，HA 这边不生效。", 12, false, Ui.muted(this));
         intro.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 6));
         haBody.addView(intro);
 
@@ -665,7 +676,7 @@ public class DeviceEditActivity extends SimActivity {
         Button settings = pillButton("HA 映射设置");
         settings.setOnClickListener(v -> showHaMapDialog());
         haBody.addView(settings, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 44)));
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, Ui.H_CONTROL)));
 
         // v534：同型号多台时不用逐台重配 —— 一键把当前映射覆盖过去，并留一次撤销
         haCopyButton = pillButton("再次应用映射到同型号");
@@ -673,7 +684,7 @@ public class DeviceEditActivity extends SimActivity {
         haCopyButton.setVisibility(View.GONE);
         // 高度归主操作档（44）：和「HA 映射设置」齐平，别再插 40 这种孤档
         haBody.addView(haCopyButton, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 44)));
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, Ui.H_CONTROL)));
 
         haCopyNote = new TextView(this);
         Ui.textSize(haCopyNote, 12f);
@@ -798,7 +809,7 @@ public class DeviceEditActivity extends SimActivity {
         // 能力（亮度/色温/模式/温区…）对到这台米家设备的属性上，勾选后写入 haMap。
         Button pick = pillButton("从 HA 选实体（自动反向映射米家属性）");
         LinearLayout.LayoutParams pickLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 44));
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, Ui.H_CONTROL));
         pickLp.topMargin = Ui.dp(this, 10);
         pickLp.bottomMargin = Ui.dp(this, 10);
         wrap.addView(pick, pickLp);
@@ -806,7 +817,7 @@ public class DeviceEditActivity extends SimActivity {
         // v462：一台设备一次配完 —— 按 spec 把电源/模式/档位/净化/传感器一次扫成整套 haMap
         Button auto = pillButton("整机自动识别（一台设备一次配完）");
         LinearLayout.LayoutParams autoLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 44));
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, Ui.H_CONTROL));
         autoLp.bottomMargin = Ui.dp(this, 10);
         wrap.addView(auto, autoLp);
 
@@ -814,14 +825,14 @@ public class DeviceEditActivity extends SimActivity {
         // 以前只能整段删掉重配；这里按现有 haMap 摊开成同一个确认弹窗，逐条改。
         Button edit = pillButton("编辑当前配置（逐条调整现有 haMap）");
         LinearLayout.LayoutParams editLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 44));
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, Ui.H_CONTROL));
         editLp.bottomMargin = Ui.dp(this, 10);
         wrap.addView(edit, editLp);
 
         // v536：v533 的「校验这条」只能逐条点，二十条要点二十次；这里一次查完（只读）。
         Button probeAll = pillButton("校验全部规则（一次查完，只读）");
         LinearLayout.LayoutParams allLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 44));
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, Ui.H_CONTROL));
         allLp.bottomMargin = Ui.dp(this, 10);
         wrap.addView(probeAll, allLp);
 
@@ -853,12 +864,12 @@ public class DeviceEditActivity extends SimActivity {
         Button copyTpl = pillButton("复制映射模板");
         Button pasteTpl = pillButton("粘贴映射模板");
         LinearLayout.LayoutParams tplLp = new LinearLayout.LayoutParams(
-                0, Ui.dp(this, 44), 1f);
+                0, Ui.dp(this, Ui.H_CONTROL), 1f);
         tplLp.topMargin = Ui.dp(this, 8);
         tplLp.rightMargin = Ui.dp(this, 4);
         tplRow.addView(copyTpl, tplLp);
         LinearLayout.LayoutParams tplLp2 = new LinearLayout.LayoutParams(
-                0, Ui.dp(this, 44), 1f);
+                0, Ui.dp(this, Ui.H_CONTROL), 1f);
         tplLp2.topMargin = Ui.dp(this, 8);
         tplLp2.leftMargin = Ui.dp(this, 4);
         tplRow.addView(pasteTpl, tplLp2);
@@ -1358,7 +1369,7 @@ public class DeviceEditActivity extends SimActivity {
         k.search.setBackgroundResource(R.drawable.bg_glass_pill_input);
         k.search.setPadding(Ui.dp(this, 14), Ui.dp(this, 8), Ui.dp(this, 14), Ui.dp(this, 8));
         k.wrap.addView(k.search, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 44)));
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, Ui.H_CONTROL)));
 
         // 分组：横向可滑的胶囊条。原来是系统 Spinner，展开是一大片湖蓝方块，
         // 压在浅色玻璃弹窗上像块补丁；胶囊条跟首页筛选、语音页同一套皮肤。
@@ -1447,7 +1458,7 @@ public class DeviceEditActivity extends SimActivity {
         k.batchClear.setTextColor(Ui.muted(this));
         k.batchClear.setGravity(Gravity.CENTER);
         k.batchClear.setBackgroundResource(R.drawable.bg_pill_ripple);
-        LinearLayout.LayoutParams clearLp = new LinearLayout.LayoutParams(0, Ui.dp(this, 30), 1f);
+        LinearLayout.LayoutParams clearLp = new LinearLayout.LayoutParams(0, Ui.dp(this, Ui.H_CONTROL_SM), 1f);
         batchAction.addView(k.batchClear, clearLp);
         k.batchGo = new TextView(this);
         k.batchGo.setText("批量映射");
@@ -1455,7 +1466,7 @@ public class DeviceEditActivity extends SimActivity {
         k.batchGo.setTextColor(androidx.core.content.ContextCompat.getColor(this, android.R.color.white));
         k.batchGo.setGravity(Gravity.CENTER);
         k.batchGo.setBackgroundResource(R.drawable.bg_seg_action);
-        LinearLayout.LayoutParams goLp = new LinearLayout.LayoutParams(0, Ui.dp(this, 30), 1f);
+        LinearLayout.LayoutParams goLp = new LinearLayout.LayoutParams(0, Ui.dp(this, Ui.H_CONTROL_SM), 1f);
         batchAction.addView(k.batchGo, goLp);
         LinearLayout.LayoutParams actLp = new LinearLayout.LayoutParams(
                 Ui.dp(this, 196), ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1804,7 +1815,7 @@ public class DeviceEditActivity extends SimActivity {
             rows.boxed.add(p);
 
             TextView detail = Ui.text(this, p.previewLine() + (p.detail.isEmpty() ? "" : "\n" + p.detail), 11, false, Ui.muted(this));
-            detail.setPadding(Ui.dp(this, 30), 0, 0, Ui.dp(this, 2));
+            detail.setPadding(Ui.dp(this, Ui.INDENT_SUB), 0, 0, Ui.dp(this, 2));
             wrap.addView(detail);
 
             // v533：校验这条规则指向的实体与服务名（只读两查，不发写命令，点了不会把灯打开）
@@ -1812,7 +1823,7 @@ public class DeviceEditActivity extends SimActivity {
                 Button probe = pillButton("校验这条规则（查实体与服务名）");
                 LinearLayout.LayoutParams prLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 38));
-                prLp.leftMargin = Ui.dp(this, 30);
+                prLp.leftMargin = Ui.dp(this, Ui.INDENT_SUB);
                 prLp.bottomMargin = Ui.dp(this, 4);
                 wrap.addView(probe, prLp);
                 probe.setOnClickListener(v -> probeProposal(p, probe));
@@ -1826,12 +1837,12 @@ public class DeviceEditActivity extends SimActivity {
                         + (p.haUnit.isEmpty() ? "" : "（" + p.haUnit + "）"));
                 Ui.textSize(srcLine, 11f);
                 srcLine.setTextColor(Ui.ink(this));
-                srcLine.setPadding(Ui.dp(this, 30), 0, 0, Ui.dp(this, 2));
+                srcLine.setPadding(Ui.dp(this, Ui.INDENT_SUB), 0, 0, Ui.dp(this, 2));
                 wrap.addView(srcLine);
                 Button repoint = pillButton("改挂实体…（换成别的 HA 实体 / 传感器）");
                 LinearLayout.LayoutParams rpLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 38));
-                rpLp.leftMargin = Ui.dp(this, 30);
+                rpLp.leftMargin = Ui.dp(this, Ui.INDENT_SUB);
                 rpLp.bottomMargin = Ui.dp(this, 4);
                 wrap.addView(repoint, rpLp);
                 repoint.setOnClickListener(v -> showRepointPicker(p, srcLine, rows.scaleInputs, allEntities));
@@ -1843,12 +1854,12 @@ public class DeviceEditActivity extends SimActivity {
                 src.setText("来源实体：未选择");
                 Ui.textSize(src, 11f);
                 src.setTextColor(Ui.ink(this));
-                src.setPadding(Ui.dp(this, 30), 0, 0, Ui.dp(this, 2));
+                src.setPadding(Ui.dp(this, Ui.INDENT_SUB), 0, 0, Ui.dp(this, 2));
                 wrap.addView(src);
                 Button choose = pillButton("选择实体…");
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 38));
-                lp.leftMargin = Ui.dp(this, 30);
+                lp.leftMargin = Ui.dp(this, Ui.INDENT_SUB);
                 lp.bottomMargin = Ui.dp(this, 4);
                 wrap.addView(choose, lp);
                 choose.setOnClickListener(v -> chooseSourceEntity(p, allEntities, fcb, src));
@@ -1862,7 +1873,7 @@ public class DeviceEditActivity extends SimActivity {
                     LinearLayout row = new LinearLayout(this);
                     row.setOrientation(LinearLayout.HORIZONTAL);
                     row.setGravity(Gravity.CENTER_VERTICAL);
-                    row.setPadding(Ui.dp(this, 30), 0, 0, Ui.dp(this, 2));
+                    row.setPadding(Ui.dp(this, Ui.INDENT_SUB), 0, 0, Ui.dp(this, 2));
                     TextView mi = new TextView(this);
                     mi.setText(s.mi + "　" + s.miLabel + (s.inferred ? "（推断）" : ""));
                     Ui.textSize(mi, 12f);
@@ -1918,7 +1929,7 @@ public class DeviceEditActivity extends SimActivity {
                 LinearLayout srow = new LinearLayout(this);
                 srow.setOrientation(LinearLayout.HORIZONTAL);
                 srow.setGravity(Gravity.CENTER_VERTICAL);
-                srow.setPadding(Ui.dp(this, 30), Ui.dp(this, 2), 0, Ui.dp(this, 2));
+                srow.setPadding(Ui.dp(this, Ui.INDENT_SUB), Ui.dp(this, 2), 0, Ui.dp(this, 2));
                 TextView tip = new TextView(this);
                 Ui.textSize(tip, 11f);
                 String units = (p.haUnit.isEmpty() && p.miUnit.isEmpty()) ? ""
@@ -1942,7 +1953,7 @@ public class DeviceEditActivity extends SimActivity {
             }
             if (!p.warning.isEmpty()) {
                 TextView warn = Ui.text(this, "⚠ " + p.warning, 11, false, Ui.WARN_COLOR);
-                warn.setPadding(Ui.dp(this, 30), 0, 0, Ui.dp(this, 4));
+                warn.setPadding(Ui.dp(this, Ui.INDENT_SUB), 0, 0, Ui.dp(this, 4));
                 wrap.addView(warn);
             }
         }
@@ -2379,15 +2390,15 @@ public class DeviceEditActivity extends SimActivity {
         if (fwdPickButton != null && fwdTargetText != null && fwdPickRow != null) {
             if (on) {
                 fwdTargetText.setVisibility(View.VISIBLE);
-                fwdTargetText.setLayoutParams(new LinearLayout.LayoutParams(0, Ui.dp(this, 44), 1f));
+                fwdTargetText.setLayoutParams(new LinearLayout.LayoutParams(0, Ui.dp(this, Ui.H_CONTROL), 1f));
                 LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 44));
+                        ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, Ui.H_CONTROL));
                 bp.leftMargin = Ui.dp(this, 8);
                 fwdPickButton.setLayoutParams(bp);
             } else {
                 fwdTargetText.setVisibility(View.GONE);
                 fwdPickButton.setLayoutParams(new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 44)));
+                        ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, Ui.H_CONTROL)));
             }
         }
         if (on) {
@@ -3307,7 +3318,10 @@ public class DeviceEditActivity extends SimActivity {
             commitAliases(aliasOriginalName);
             commitDefaults(aliasOriginalName);
             Toasts.show(this, R.string.msg_saved);
-            setResult(RESULT_OK);
+            // v558：把改之前那份带给首页，撤销条上就能「恢复这台改之前的样子」
+            Intent undo = new Intent();
+            undo.putExtra(EXTRA_UNDO_JSON, deviceSnapshotBeforeEdit);
+            setResult(RESULT_OK, undo);
             finish();
         } else {
             Toasts.show(this, R.string.msg_save_failed);

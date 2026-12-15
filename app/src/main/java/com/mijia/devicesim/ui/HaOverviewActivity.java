@@ -21,6 +21,7 @@ import android.widget.TextView;
 import com.mijia.devicesim.core.ConfigChannel;
 import com.mijia.devicesim.core.ConfigRepository;
 import com.mijia.devicesim.bridge.HaBridge;
+import com.mijia.devicesim.bridge.HaRuleProbe;
 import com.mijia.devicesim.core.HaMapCopy;
 import com.mijia.devicesim.core.HaOverview;
 import com.mijia.devicesim.core.SimConfig;
@@ -376,6 +377,13 @@ public class HaOverviewActivity extends SimActivity {
             }
         }
         if (row.mapped() && row.device != null) {
+            // v558：总览页也能直接试写/试读，不必为了验证一条映射再进编辑页
+            Button probe = Ui.pillButton(this, "校验映射（试写/试读）");
+            LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            plp.topMargin = Ui.dp(this, 8);
+            probe.setOnClickListener(v -> probeDevice(row, probe));
+            card.addView(probe, plp);
             List<SimDevice> others = HaMapCopy.sameModelOthers(
                     cfgDevices(), row.device.did, row.device.model);
             if (!others.isEmpty()) {
@@ -405,6 +413,78 @@ public class HaOverviewActivity extends SimActivity {
         String tag = e.broken ? "有问题" : (e.readOnly ? "不回读" : "");
         if (!tag.isEmpty()) line.addView(text(tag, 11, false, e.broken ? C_WARN : C_SUB));
         return line;
+    }
+
+    /**
+     * v558：对这台设备的每条映射跑一次只读校验（实体在不在、服务能不能调、属性读得到吗）。
+     *
+     * <p>以前只有编辑页「自动映射」的候选项旁边能点校验，已经落库的映射反倒没法验 ——
+     * 面板点了没反应时，用户只能自己去 HA 开发者工具里对。</p>
+     */
+    private void probeDevice(final HaOverview.DeviceRow row, final Button btn) {
+        if (row.device == null) return;
+        SimConfig cfg = ConfigRepository.current();
+        final String url = cfg == null || cfg.haBaseUrl == null ? "" : cfg.haBaseUrl;
+        final String token = cfg == null || cfg.haToken == null ? "" : cfg.haToken;
+        if (url.trim().isEmpty() || token.trim().isEmpty()) {
+            Toasts.show(this, "先到「更多 → HA 连接设置」填地址与长期令牌");
+            return;
+        }
+        JSONArray arr;
+        try {
+            arr = new JSONArray(HaBridge.haMapOf(row.device));
+        } catch (Throwable t) {
+            Toasts.show(this, "这台没有可校验的映射");
+            return;
+        }
+        final List<HaRuleProbe.Plan> plans = new ArrayList<HaRuleProbe.Plan>();
+        for (int i = 0; i < arr.length(); i++) {
+            org.json.JSONObject o = arr.optJSONObject(i);
+            if (o == null) continue;
+            plans.add(HaRuleProbe.of(o));
+        }
+        if (plans.isEmpty()) {
+            Toasts.show(this, "这台没有可校验的映射");
+            return;
+        }
+        btn.setEnabled(false);
+        btn.setText("校验中…（0/" + plans.size() + "）");
+        new Thread(() -> {
+            final StringBuilder sb = new StringBuilder();
+            int pass = 0;
+            for (int i = 0; i < plans.size(); i++) {
+                HaRuleProbe.Plan plan = plans.get(i);
+                String out;
+                try {
+                    out = HaBridge.probeRule(url, token, plan);
+                } catch (Throwable t) {
+                    out = "✗ 校验异常：" + t;
+                }
+                boolean ok = out != null && out.startsWith("✓");
+                if (ok) pass++;
+                sb.append(ok ? "✓ " : "✗ ").append(plan.entity).append('\n')
+                        .append(out == null ? "没有返回结果" : out).append("\n\n");
+                final int done = i + 1;
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        btn.setText("校验中…（" + done + "/" + plans.size() + "）");
+                    }
+                });
+            }
+            final int okCount = pass;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                btn.setEnabled(true);
+                btn.setText(okCount == plans.size()
+                        ? "✓ " + okCount + " 条全部通过"
+                        : "✗ " + (plans.size() - okCount) + " 条未通过，点看详情");
+                if (okCount == plans.size()) {
+                    Toasts.show(this, "映射校验通过：" + okCount + " 条都能用");
+                } else {
+                    Ui.info(this, "校验结果（" + row.device.name + "）", sb.toString().trim());
+                }
+            });
+        }, "ha-probe-overview").start();
     }
 
     private List<SimDevice> cfgDevices() {

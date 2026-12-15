@@ -276,7 +276,7 @@ public class DeviceDetailActivity extends SimActivity {
         Button btn = Ui.pillButton(this, label);
         if (danger) btn.setTextColor(Ui.ERR_COLOR);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                0, Ui.dp(this, 44), 1f);
+                0, Ui.dp(this, Ui.H_CONTROL), 1f);
         lp.setMarginStart(Ui.dp(this, 4));
         lp.setMarginEnd(Ui.dp(this, 4));
         btn.setLayoutParams(lp);

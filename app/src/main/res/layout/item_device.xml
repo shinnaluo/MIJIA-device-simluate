@@ -29,7 +29,7 @@
         android:layout_width="28dp"
         android:layout_height="48dp"
         android:gravity="center"
-        android:text="○"
+        android:text="@string/glyph_unchecked"
         android:textColor="@color/ink_muted"
         android:textSize="@dimen/text_18"
         android:visibility="gone" />

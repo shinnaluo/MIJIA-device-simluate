@@ -30,6 +30,19 @@ public final class Ui {
     public static final int DIM_COLOR = 0xFF5C6B7A;
     public static final int NOTE_COLOR = 0xFF5C6B7A;
 
+    /**
+     * v558：控件高度三档，跟 dimens.xml 的 control_h(44) 是同一个数。
+     *
+     * <p>以前这 14 处直接写 44、2 处写 30，改一档要 grep 全工程还得靠猜哪几处是真高度。
+     * 命名之后「这是什么」写在调用点上，视觉一致性有据可依。</p>
+     */
+    public static final int H_CONTROL = 44;
+    public static final int H_CONTROL_SM = 30;
+    /** 子层级缩进：卡片内「详细说明 / 来源行」统一比标题右移 30dp。*/
+    public static final int INDENT_SUB = 30;
+    /** 列表行内图标边长。*/
+    public static final int ICON_MD = 48;
+
     private Ui() {
     }
 
