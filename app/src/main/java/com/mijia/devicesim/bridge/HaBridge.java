@@ -426,6 +426,22 @@ public final class HaBridge {
         }
     });
 
+    /**
+     * v580：轮询走独立单线程，不再和「用户操作」抢 POOL。
+     *
+     * <p>以前全量 {@code GET /api/states}（几百 KB）和「开关下发」共用一个 2 线程池：
+     * 一次全量拉取要几百毫秒到一两秒，这期间连点第二下开关，命令只能排在后面等 ——
+     * 感觉就是「按了没反应，过一会儿才动」。分开之后轮询再慢也挡不住命令。
+     */
+    private static final ExecutorService POLL_QUEUE = Executors.newSingleThreadExecutor(new ThreadFactory() {
+        @Override
+        public Thread newThread(Runnable r) {
+            Thread t = new Thread(r, "mijia-sim-ha-poll");
+            t.setDaemon(true);
+            return t;
+        }
+    });
+
     private static volatile boolean sEnabled;
     private static volatile String sBaseUrl;
     private static volatile String sToken;
@@ -663,7 +679,7 @@ public final class HaBridge {
             if (manual) sRefreshQueued.set(true); // 上一次还没回来，完了再补一次
             return;
         }
-        execute(new Runnable() {
+        enqueuePoll(new Runnable() {
             @Override
             public void run() {
                 long t0 = System.currentTimeMillis();
@@ -672,6 +688,7 @@ public final class HaBridge {
                     changed = pollNow(ctx, reason);
                 } finally {
                     sPolling.set(false);
+                    sLastPollDone = System.currentTimeMillis();   // v580：命令后要不要补拉，看这个
                     if (manual) {
                         recordHa(ctx, null, "", "REFRESH/" + reason,
                                 changed < 0 ? "拉取失败" : "changed=" + changed + " 项",
@@ -694,6 +711,18 @@ public final class HaBridge {
             Log.v(TAG + " 线程池拒绝任务: " + t);
         }
     }
+
+    /** 轮询专用队列（单线程、顺序执行，永不与命令抢线程）。*/
+    private static void enqueuePoll(Runnable r) {
+        try {
+            POLL_QUEUE.execute(r);
+        } catch (Throwable t) {
+            Log.v(TAG + " 轮询队列拒绝任务: " + t);
+        }
+    }
+
+    /** 上一次轮询真正结束（成功或失败）的时间，用来判断「刚刚同步过没有」。*/
+    private static volatile long sLastPollDone;
 
     /* ---------- v362：本地写入 vs HA 回读的防抖闸 ---------- */
 
@@ -993,6 +1022,7 @@ public final class HaBridge {
     /** 全量兜底：映射引用到的实体多到逐个取不划算时用。*/
     private static java.util.Map<String, JSONObject> fetchAll() throws Exception {
         HttpURLConnection c = open("GET", "/api/states", null);
+        boolean byIdOk = false;
         try {
             int code = c.getResponseCode();
             if (code != 200) throw new java.io.IOException("HTTP " + code);
@@ -1004,9 +1034,15 @@ public final class HaBridge {
                 String eid = one.optString("entity_id", "");
                 if (!eid.isEmpty()) byId.put(eid, one);
             }
+            byIdOk = true;
             return byId;
         } finally {
-            HaHttp.close(c);
+            // v580：全量拉取每 1.5 秒一次，成功就还回连接池，省掉每轮的 TCP/TLS 握手
+            if (byIdOk) {
+                HaHttp.keepAlive(c);
+            } else {
+                HaHttp.close(c);
+            }
         }
     }
 
@@ -1061,6 +1097,10 @@ public final class HaBridge {
      * <p>为什么合并：RGB/色温滑条一次拖动会连发几十条 set，逐条 POST 会把 HA 和米家
      * 主线程一起拖慢，而且中间值没有意义。这里同一 (did, siid:piid) 180ms 内的多次
      * 写入只保留最后一次（后到的 generation 覆盖先到的），再真正发 HTTP。
+     *
+     * <p>v580：开关类（布尔值）不走这 180ms 窗口 —— 点一下开关本来就没有中间值要合并，
+     * 白等 180ms 才是「按了要顿一下才动」的来源。合并逻辑照旧（generation 仍然覆盖），
+     * 只是零延迟发出：连点两下时仍然只有最后一个值真正下发。
      */
     public static void onPropertyWritten(final Context ctx, final String did, final int siid, final int piid, final Object value) {
         final String slot = did + "|" + siid + ":" + piid;
@@ -1069,6 +1109,9 @@ public final class HaBridge {
         Integer prev = sWriteGen.get(slot);
         final int gen = prev == null ? 1 : prev + 1;
         sWriteGen.put(slot, gen);
+        // 布尔量（开关 / 模式互斥）没有「中间值」概念，直接下发；数值量（亮度、色温、音量）
+        // 仍留在 180ms 窗口里合并。
+        final long delay = mergeDelay(ctx, did, siid, piid, value);
         sWriteHandler.postDelayed(new Runnable() {
             @Override
             public void run() {
@@ -1082,7 +1125,31 @@ public final class HaBridge {
                     Log.e("HA 写回失败 " + did + " " + siid + ":" + piid, t);
                 }
             }
-        }, 180L);
+        }, delay);
+    }
+
+    /** 连续写入（滑条拖动）的合并窗口；布尔量不走这个窗口。*/
+    private static final long WRITE_MERGE_MS = 180L;
+
+    /**
+     * v580：这条写入要不要走 180ms 合并窗口。
+     *
+     * <p>开关类（spec 里 type 是 bool）在米家运行期常常是 {@code Integer 1/0} 而不是
+     * Boolean，只看 value 类型会漏判 —— 那就按 spec 查一次属性类型（spec 有索引、按型号缓存，
+     * 一次 HashMap 查，比白等 180ms 便宜）。取不到 spec 就按数值量处理，保守合并。
+     */
+    private static long mergeDelay(Context ctx, String did, int siid, int piid, Object value) {
+        if (value instanceof Boolean) return 0L;
+        try {
+            SimDevice dev = device(did);
+            if (dev != null) {
+                com.mijia.devicesim.core.MiotSpec spec = SpecRepository.forModelOnline(ctx, dev.model);
+                com.mijia.devicesim.core.MiotSpec.Prop p = spec == null ? null : spec.findProp(siid, piid);
+                if (p != null && p.isBool()) return 0L;
+            }
+        } catch (Throwable ignored) {
+        }
+        return WRITE_MERGE_MS;
     }
 
     private static final java.util.Map<String, Integer> sWriteGen = new java.util.concurrent.ConcurrentHashMap<>();
@@ -1459,7 +1526,11 @@ public final class HaBridge {
                         if (code >= 200 && code < 300) {
                             Log.v(TAG + " HA 命令已下发 " + path + " " + payload);
                             sLastPoll = 0L;
-                            doPoll(ctx, "cmd", false);
+                            // v580：一条命令后立刻重拉整份 states，连点几下就是几次全量拉取，
+                            // 既占带宽又拖慢后续命令。刚同步过（1 秒内）就交给常规轮询收口。
+                            if (System.currentTimeMillis() - sLastPollDone > 1000L) {
+                                doPoll(ctx, "cmd", false);
+                            }
                             retryable = false;
                         } else {
                             Log.w(TAG + " HA 命令失败 " + path + " -> " + code);
@@ -1470,7 +1541,13 @@ public final class HaBridge {
                         Log.e(TAG + " HA 命令异常 " + path, t);
                         retryable = true;
                     } finally {
-                        close(conn);
+                        // v580：2xx 的响应体已经读完，交给 keep-alive 池复用；
+                        // 失败/异常的连接继续 disconnect，免得把坏 socket 留在池子里。
+                        if (outcome.startsWith("HTTP 2")) {
+                            HaHttp.keepAlive(conn);
+                        } else {
+                            close(conn);
+                        }
                         // 诊断里显示实际请求路径，下次导出一眼能看出拼对了没
                         recordHa(ctx, did, model, key,
                                 attempt == 0 ? outcome : outcome + "（重试后）",
@@ -1867,6 +1944,7 @@ public final class HaBridge {
 
     private static EntityResult loadEntities(String baseUrl, String token) {
         EntityResult r = new EntityResult();
+        boolean loaded = false;
         if (baseUrl == null || baseUrl.trim().isEmpty()) {
             r.error = "还没有填 HA 地址";
             return r;
@@ -1893,6 +1971,7 @@ public final class HaBridge {
                 return r;
             }
             JSONArray arr = new JSONArray(readAll(conn.getInputStream()));
+            loaded = true;
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.optJSONObject(i);
                 if (o == null) continue;
@@ -1907,7 +1986,12 @@ public final class HaBridge {
             if (m == null || m.trim().isEmpty()) m = String.valueOf(t);
             r.error = "连不上：" + (m.length() > 120 ? m.substring(0, 120) : m);
         } finally {
-            close(conn);
+            // v580：清单是 MB 级的，成功时把连接还回池子，下一次（换配置/过期重拉）少一次握手
+            if (loaded) {
+                HaHttp.keepAlive(conn);
+            } else {
+                close(conn);
+            }
         }
         if (r.error == null) storeEntities(entityCacheKey(baseUrl, token), r.list);
         return r;

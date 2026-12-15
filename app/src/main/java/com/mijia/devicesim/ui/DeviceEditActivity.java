@@ -3339,6 +3339,16 @@ public class DeviceEditActivity extends SimActivity {
             }
         }
         if (dev.token.isEmpty() && !Consts.TYPE_ZIGBEE_SUB.equals(dev.type)) dev.token = SimDevice.newToken();
+        // v580：这台设备参与 HA 桥接时，保存顺手带一个「立即同步」请求号。
+        // 配置本来就要写这一次盘，请求号捎在同一份 JSON 里，米家进程的看门狗 300ms 内
+        // 就会拉一次 HA —— 用户改完映射回到首页立刻能用，不用等下一轮 1.5s 轮询
+        // （以前常被当成「映射没生效」，回头再点一遍保存）。
+        try {
+            if (cfg != null && cfg.haEnabled && HaBridge.isDeviceSwitchOn(dev)) {
+                cfg.haSyncReq = System.currentTimeMillis();
+            }
+        } catch (Throwable ignored) {
+        }
         if (UiBackend.save(this, cfg)) {
             // v562：编辑页选/改过的型号也算「最近用过」，否则从首页新建的同型号设备不进最近列表
             if (dev.model != null && !dev.model.trim().isEmpty()) {
