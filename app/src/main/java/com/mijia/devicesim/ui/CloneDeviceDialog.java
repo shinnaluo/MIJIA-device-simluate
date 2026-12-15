@@ -17,6 +17,7 @@ import com.mijia.devicesim.R;
 import com.mijia.devicesim.core.Toasts;
 import com.mijia.devicesim.core.ConfigChannel;
 import com.mijia.devicesim.core.DeviceClone;
+import com.mijia.devicesim.core.ModelFavStore;
 import com.mijia.devicesim.core.SimConfig;
 import com.mijia.devicesim.core.SimDevice;
 
@@ -111,6 +112,13 @@ public final class CloneDeviceDialog {
                         return;
                     }
                     ConfigChannel.notifyConfigChanged(act);
+                    // v562：「最近」不只记型号库页里点过的型号。克隆/新建同样是用过这个型号，
+                    // 以前只有 DeviceLibraryPage 记，从首页克隆永远进不了最近列表。
+                    for (SimDevice c : created) {
+                        if (c.model != null && !c.model.trim().isEmpty()) {
+                            ModelFavStore.touchRecent(act, c.model.trim());
+                        }
+                    }
                     if (callback != null) callback.onCloned(created);
                 })
                 .setNegativeButton(Ui.cancelText(act), null)

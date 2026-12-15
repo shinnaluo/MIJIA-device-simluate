@@ -179,6 +179,8 @@ public final class DeviceOrder {
             @Override
             public int compare(SimDevice a, SimDevice b) {
                 if (a == b) return 0;
+                // v562：置顶的设备在房间视图里也排本组最前，否则「置顶」换个视图就失效
+                if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
                 int ha = l.homeRank(a.homeId);
                 int hb = l.homeRank(b.homeId);
                 if (ha != hb) return ha < hb ? -1 : 1;

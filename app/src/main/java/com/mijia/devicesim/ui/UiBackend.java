@@ -36,14 +36,22 @@ final class UiBackend {
     private static final Charset UTF8 = Charset.forName("UTF-8");
     private static volatile boolean sInited;
 
-    /** 每个 Activity 的 onCreate 先调这个；重复调用只会刷新一份缓存。*/
+    /**
+     * 每个 Activity 的 onCreate 先调这个。
+     *
+     * <p>v562：以前每次进二级页都会再 {@code reload()} 一次，而它是一条同步跨进程读
+     * （ContentResolver.call 拿整份 config.json 再解析），米家进程忙的时候就是白屏几百毫秒。
+     * 现在只保证「有一份可用的配置」：没初始化过就初始化（那是真的没有数据），
+     * 已经初始化过就直接用缓存 —— 外部改动本来就有 ContentObserver 在后台重载并通知。</p>
+     */
     static void ensure(Context ctx) {
         Context app = ctx.getApplicationContext();
         if (!sInited) {
             ConfigRepository.init(app);
             sInited = true;
-        } else {
-            ConfigRepository.reload();
+        } else if (!ConfigRepository.loaded()) {
+            // 上次一份都没读到（Provider 没起来）：这次再试一趟，成功与否由后续读取决定
+            ConfigRepository.reloadAsync();
         }
     }
 

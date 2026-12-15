@@ -150,11 +150,6 @@ public final class ModelFavStore {
         return recents(ctx).size();
     }
 
-    /** 宿主拿来做「清空最近」的确认文案。*/
-    public static int maxRecent() {
-        return RECENT_MAX;
-    }
-
     /** 内部：给型号库用的只读快照，避免同一轮刷新里反复读文件。*/
     public static final class Snapshot {
         public final Set<String> fav = new LinkedHashSet<String>();

@@ -266,10 +266,13 @@ public class DeviceDetailActivity extends SimActivity {
         }
         b.detailActions.removeAllViews();
         b.detailActions.setVisibility(View.VISIBLE);
+        // v562：顶栏从四个按钮收到三个 —— 「删除」不再占一颗等宽按钮。
+        // 四个中文标签在一行里被压到 80dp 左右，长一点的名字就换行；更要紧的是「删除」
+        // 是这里唯一不可逆的入口，放在顶栏最右很容易被误点。按行菜单的老规矩
+        //（v473：危险项沉底）把它挪进「更多」的最后一项，既腾出宽度也少一次误触。
         addAction("编辑", false, this::editThis);
         addAction("克隆", false, this::cloneThis);
         addAction("更多", false, this::showMore);
-        addAction("删除", true, this::deleteThis);
     }
 
     private void addAction(String label, boolean danger, Runnable task) {
@@ -441,11 +444,13 @@ public class DeviceDetailActivity extends SimActivity {
             Toasts.show(this, "这台设备已不在配置里");
             return;
         }
+        // 顺序与首页行菜单保持一致：先看（历史）→ 再改（重置/映射）→ 再搬（导出）→ 最后删
         Ui.list(this, getString(R.string.detail_more_title), new String[]{
                 getString(R.string.action_history),
                 getString(R.string.action_reset_state),
                 getString(R.string.action_sync_map),
-                getString(R.string.action_export_device)
+                getString(R.string.action_export_device),
+                getString(R.string.action_delete)
         }, (dialog, which) -> {
             if (which == 0) {
                 DeviceHistoryDialog.show(this, dev);
@@ -471,6 +476,8 @@ public class DeviceDetailActivity extends SimActivity {
                 startActivity(i);
             } else if (which == 3) {
                 exportThis(dev);
+            } else if (which == 4) {
+                deleteThis();
             }
         });
     }

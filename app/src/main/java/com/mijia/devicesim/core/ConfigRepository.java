@@ -360,14 +360,34 @@ public final class ConfigRepository {
         }
     }
 
+    /**
+     * v562：配置变更回调和界面首屏都改走后台线程。
+     *
+     * <p>以前两条路都在主线程上 {@code ContentResolver.call} 拿整份 config.json 再 JSON 解析：
+     * 米家进程写一次配置就会通知一次，界面正在滑动时来一发就是一次掉帧；
+     * 二级页 onCreate 里的 {@code UiBackend.ensure} 也一样。这里统一挪到一条单线程上，
+     * 顺带保证「多次通知」不会并发重载互相覆盖。</p>
+     */
+    private static final java.util.concurrent.ExecutorService RELOAD_EXEC =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "config-reload");
+                t.setDaemon(true);
+                return t;
+            });
+
+    /** 后台重载一次配置（不阻塞调用线程）。*/
+    public static void reloadAsync() {
+        RELOAD_EXEC.execute(ConfigRepository::reload);
+    }
+
     private static boolean observeChanges(Context ctx) {
         try {
             Handler handler = Looper.myLooper() != null ? new Handler(Looper.myLooper()) : new Handler(Looper.getMainLooper());
             ContentObserver observer = new ContentObserver(handler) {
                 @Override
                 public void onChange(boolean selfChange) {
-                    Log.d("收到配置变更通知，重载");
-                    reload();
+                    Log.d("收到配置变更通知，转入后台重载");
+                    reloadAsync();
                 }
             };
             ctx.getContentResolver().registerContentObserver(ConfigChannel.uri(Consts.PATH_CONFIG), false, observer);

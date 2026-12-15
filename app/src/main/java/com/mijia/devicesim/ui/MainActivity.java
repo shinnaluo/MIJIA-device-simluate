@@ -11,6 +11,7 @@ import com.mijia.devicesim.core.Toasts;
 import com.mijia.devicesim.logic.Values;
 
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.net.Uri;
 import java.net.HttpURLConnection;
@@ -278,7 +279,11 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
 
         restartAt = getPreferences(MODE_PRIVATE).getLong(KEY_RESTART_AT, 0L);
         loadAndRefresh();
+        // v562：把上次进程留下的撤销步骤接回来，撤销条不会因为被杀进程而消失
+        restoreUndoStack();
+        if (!undoStack.isEmpty()) showUndoBar();
         autoRestartOnUpgrade();
+        maybeAutoCheckUpdate();
     }
 
     /**
@@ -578,7 +583,11 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             // 搜索/房间视图把列表滤成 3 台时按全选会悄悄选上 30 台，
             // 接着批量删除就把屏幕外的设备一起删了。
             List<String> visible = adapter.visibleDids();
-            if (visible.isEmpty()) return;
+            if (visible.isEmpty()) {
+                // v562：搜索没命中时可见集是空的，点「全选」以前是静默返回，看着像按钮坏了
+                Toasts.show(this, "当前没有可选的设备（先把搜索框清空或换个关键词）");
+                return;
+            }
             if (selected.containsAll(visible)) selected.removeAll(visible);
             else selected.addAll(visible);
             if (selected.isEmpty()) selectionMode = false;
@@ -611,6 +620,13 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         b.rowRestorePrevious.setOnClickListener(v -> restorePreviousConfig());
         b.rowRestartScope.setOnClickListener(v -> confirmRestartScope());
         b.rowCheckUpdate.setOnClickListener(v -> checkUpdate());
+        // v562：启动时自动检查的开关（重开即查一次，供「刚关又想验证」的场景）
+        b.switchUpdateAuto.setChecked(updateAutoEnabled());
+        b.switchUpdateAuto.setOnCheckedChangeListener((v, on) -> {
+            setUpdateAutoEnabled(on);
+            Toasts.show(this, getString(on ? R.string.msg_update_auto_on : R.string.msg_update_auto_off));
+            if (on) checkUpdate(true);
+        });
         b.rowUsageAbout.setOnClickListener(v -> showUsageAbout());
         b.rowImportConfig.setOnClickListener(v -> {
             // 文件 / 剪贴板共用同一套识别逻辑，入口原来拆成两个菜单项，这里合成一步
@@ -1064,8 +1080,10 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         // 顺序＝看 → 复制 → 导 → 查历史 → 重置 → 批量 → 删
         // v549：「复制」与「复制到…」本来就是同一件事，旧入口走 copyAsNew 会绕过
         // v547 的副本编号 / 实体后缀 / 共用提醒，这里只留统一入口。
+        // v562：「置顶」排在详情之后 —— 它是最轻的一个开关，不该跟复制/导出抢位置
         String[] items = {
                 getString(R.string.title_device_detail),
+                d.pinned ? "取消置顶" : "置顶（排序时也留在最前）",
                 "复制到…（新设备 / 同型号已有）",
                 "导出此设备配置",
                 "属性历史",
@@ -1075,12 +1093,13 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         };
         Ui.list(this, d.name + "\n" + d.did, items, (dialog, which) -> {
             if (which == 0) openDetail(d);
-            else if (which == 1) showCopyMenu(d);
-            else if (which == 2) exportDevice(d);
-            else if (which == 3) showHistory(d);
-            else if (which == 4) confirmResetState(d);
-            else if (which == 5) enterSelection(d.did);
-            else if (which == 6) confirmDelete(d);
+            else if (which == 1) togglePin(d);
+            else if (which == 2) showCopyMenu(d);
+            else if (which == 3) exportDevice(d);
+            else if (which == 4) showHistory(d);
+            else if (which == 5) confirmResetState(d);
+            else if (which == 6) enterSelection(d.did);
+            else if (which == 7) confirmDelete(d);
         });
     }
 
@@ -1156,8 +1175,53 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
      * v555：应用内检查更新 —— 以前只能去仓库手动看，装完就不知道有没有新版。
      * 只读 GitHub 的 latest release；镜像/内网下载仍点「打开 Releases」走浏览器。
      */
+    /* ---------- 启动时静默检查更新（v562） ---------- */
+
+    /** 界面偏好，不进 config.json：它不是模块行为，只是这个 App 的界面习惯。*/
+    private static final String PREFS_UPDATE = "update_check";
+    private static final String KEY_UPDATE_AUTO = "auto";
+    private static final String KEY_UPDATE_AT = "last_at";
+    /** 静默检查最短间隔：一天。手动检查不受这个限制。*/
+    private static final long UPDATE_INTERVAL_MS = 24L * 3600L * 1000L;
+
+    /**
+     * 型号库早就有「启动时静默检查」，模块自身版本却只能进「更多」手点一次，
+     * 同一个 App 里两套更新行为。这里补上：默认开、一天最多一次、失败不打扰，
+     * 只在真发现新版本时弹一次确认（和手动检查共用同一段解析）。
+     */
+    private boolean updateAutoEnabled() {
+        return getSharedPreferences(PREFS_UPDATE, MODE_PRIVATE).getBoolean(KEY_UPDATE_AUTO, true);
+    }
+
+    private void setUpdateAutoEnabled(boolean on) {
+        getSharedPreferences(PREFS_UPDATE, MODE_PRIVATE).edit()
+                .putBoolean(KEY_UPDATE_AUTO, on).apply();
+    }
+
+    private void maybeAutoCheckUpdate() {
+        SharedPreferences p = getSharedPreferences(PREFS_UPDATE, MODE_PRIVATE);
+        if (!p.getBoolean(KEY_UPDATE_AUTO, true)) return;
+        long last = p.getLong(KEY_UPDATE_AT, 0L);
+        long now = System.currentTimeMillis();
+        if (last > 0 && now - last < UPDATE_INTERVAL_MS) return;
+        p.edit().putLong(KEY_UPDATE_AT, now).apply();
+        // 等首屏画完再发请求：启动路径上别和配置加载抢时间片
+        b.getRoot().postDelayed(() -> {
+            if (!isFinishing() && !isDestroyed()) checkUpdate(true);
+        }, 1500L);
+    }
+
+    /** 手动入口。*/
     private void checkUpdate() {
-        Toasts.show(this, "正在检查更新…");
+        checkUpdate(false);
+    }
+
+    /**
+     * @param silent 启动时的静默检查：不提示「正在检查」、失败不打扰、已是最新也不打扰，
+     *               只有真发现更高版本才弹一次。
+     */
+    private void checkUpdate(final boolean silent) {
+        if (!silent) Toasts.show(this, "正在检查更新…");
         new Thread(() -> {
             String body = null;
             int code = 0;
@@ -1192,6 +1256,11 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                     return;
                 }
                 // v560：GitHub 的几种拒绝各有各的处理办法，别再统一说「网络不可达」
+                if (silent && (http <= 0 || http == 401 || http == 403 || http == 404
+                        || http == 429 || http >= 500 || text.isEmpty())) {
+                    // 静默检查：拉不到就当没发生，别在启动时弹一串错误
+                    return;
+                }
                 if (http == 403 || http == 429) {
                     Toasts.show(this, "检查更新失败：GitHub 限流（未登录每小时 60 次），"
                             + "过一会儿再试，或直接打开 Releases 页看");
@@ -1219,7 +1288,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                     String label = name.isEmpty() ? tag : name;
                     int remote = versionCodeOf(tag + " " + name);
                     if (remote > 0 && remote <= BuildConfig.VERSION_CODE) {
-                        Toasts.show(this, "已是最新（" + BuildConfig.VERSION_NAME + "）");
+                        if (!silent) Toasts.show(this, "已是最新（" + BuildConfig.VERSION_NAME + "）");
                         return;
                     }
                     Ui.confirm(this, "发现新版本 " + (tag.isEmpty() ? label : tag),
@@ -1317,6 +1386,34 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         applyOrder(ordered);
     }
 
+    /**
+     * v562：把置顶的设备提到最前（相对顺序不变）。
+     *
+     * <p>置顶是「不管怎么排都别把它埋了」，所以每一条会改动顺序的路径（按名称/时间排序、
+     * 取消排序还原、房间视图）都要先过一遍这里。没置顶的设备一台不动。</p>
+     */
+    private List<SimDevice> liftPinned(List<SimDevice> src) {
+        if (src == null) return new ArrayList<>();
+        boolean has = false;
+        for (SimDevice d : src) if (d != null && d.pinned) { has = true; break; }
+        if (!has) return src;
+        List<SimDevice> out = new ArrayList<>(src.size());
+        for (SimDevice d : src) if (d != null && d.pinned) out.add(d);
+        for (SimDevice d : src) if (d == null || !d.pinned) out.add(d);
+        return out;
+    }
+
+    /** 置顶 / 取消置顶：改一个字段、重排、落库；同一份配置在米家首页也会跟着挪到最前。*/
+    private void togglePin(SimDevice d) {
+        if (d == null || cfg == null) return;
+        d.pinned = !d.pinned;
+        applyOrder(liftPinned(new ArrayList<>(cfg.devices)));
+        updateSortButtons();
+        Toasts.show(this, d.pinned
+                ? "已置顶「" + SimDevice.plainName(d.name, d.model) + "」，排序时也留在最前"
+                : "已取消置顶「" + SimDevice.plainName(d.name, d.model) + "」");
+    }
+
     private List<String> didsOf(List<SimDevice> list) {
         List<String> dids = new ArrayList<>(list.size());
         for (SimDevice d : list) dids.add(d.did);
@@ -1366,7 +1463,9 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     private void styleChip(TextView v, boolean on) {
         // v450 起选中态是绿色实心 + 白字（与「新增设备」同款）；v451 把皮肤收进 UiKit，
         // 首页和设备选择器不再各写一份。
-        UiKit.chip(v, on, R.drawable.bg_pill_ripple, R.color.ink);
+        // v562：未选中态的字色从 ink 改成 ink_muted，与 HA 总览页的筛选胶囊同一条视觉规则
+        //（关＝淡墨、开＝绿底白字）。底不同只是因为它套在白药丸外壳里，透明段才看得出边界。
+        UiKit.chip(v, on, R.drawable.bg_pill_ripple, R.color.ink_muted);
     }
 
     /** 正在排序的那颗：正序亮上箭头、倒序亮下箭头；没参与的上下都淡，形状占位照留。*/
@@ -1382,7 +1481,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
      *  排序只影响显示/注入顺序，动作本身就是即时可见的，不再弹 toast 挡住列表。*/
     private void applyOrder(List<SimDevice> ordered) {
         cfg.devices.clear();
-        cfg.devices.addAll(ordered);
+        cfg.devices.addAll(liftPinned(ordered));
         persistQuiet();
         adapter.reload();
     }
@@ -2205,6 +2304,11 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 .show();
     }
 
+    /** 是否正在按关键词过滤：过滤后行序与配置序不同，拖拽排序必须关掉。*/
+    private boolean filtered() {
+        return filter != null && !filter.isEmpty();
+    }
+
     private void enterSelection(String did) {
         selectionMode = true;
         selected.clear();
@@ -2540,6 +2644,14 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         if (u == null) return;
         undoStack.push(u);
         while (undoStack.size() > UNDO_DEPTH) undoStack.removeLast();
+        // v562：落盘最近两步，App 被杀之后撤销条还能亮
+        UndoStore.save(this, undoStack);
+    }
+
+    /** 冷启动时把上次没撤销的步骤接回来；接不上就静默跳过。*/
+    private void restoreUndoStack() {
+        if (!undoStack.isEmpty()) return;
+        for (BatchUndo u : UndoStore.load(this)) undoStack.addLast(u);
     }
 
     /** 栈顶那一步；没有就返回 null。*/
@@ -2567,6 +2679,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             return;
         }
         BatchUndo u = undoStack.pop();
+        UndoStore.save(this, undoStack);
         b.undoBar.setVisibility(View.GONE);
         if (u.restoreJson != null) {
             undoImport(u);
@@ -2692,7 +2805,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     /* ---------- 列表 ---------- */
 
     /** 一步可撤销操作：按 did 记下改动前的房间名与启用状态。*/
-    private static final class BatchUndo {
+    static final class BatchUndo {
         final String label;
         final Map<String, String> rooms = new HashMap<String, String>();
         final Map<String, Boolean> enabled = new HashMap<String, Boolean>();
@@ -2837,6 +2950,12 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 if (r.device != null && r.device.did != null) out.add(r.device.did);
             }
             return out;
+        }
+
+        /** 第 position 行对应的设备；组头行或越界返回 null。*/
+        SimDevice deviceAt(int position) {
+            if (position < 0 || position >= rows.size()) return null;
+            return rows.get(position).device;
         }
 
         /** 当前列表里实际显示了几台（搜索命中数用，组头不算）。*/
@@ -3017,8 +3136,8 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             super(binding.getRoot());
             i = binding;
             i.dragHandle.setOnTouchListener((v, event) -> {
-                // 房间视图里行的位置由房间决定，批量模式下这一行是勾选框，两种情况都不许拖
-                if (roomView || selectionMode) return false;
+                // 房间视图里行的位置由房间决定，批量态是勾选框，搜索后行序≠配置序 —— 都不许拖
+                if (roomView || selectionMode || filtered()) return false;
                 if (event.getActionMasked() == MotionEvent.ACTION_DOWN) touchHelper.startDrag(this);
                 // TalkBack / 无障碍：触摸拖动也要走一次 performClick，否则读屏点不动这颗把手
                 if (event.getActionMasked() == MotionEvent.ACTION_UP) v.performClick();
@@ -3062,7 +3181,10 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             i.check.setText(picked ? R.string.glyph_checked : R.string.glyph_unchecked);
             i.check.setTextColor(ContextCompat.getColor(MainActivity.this,
                     picked ? R.color.accent : R.color.ink_muted));
-            i.dragHandle.setVisibility(selectionMode || roomView ? View.GONE : View.VISIBLE);
+            // v562：搜索过滤后 rows 只含命中的设备，行下标与 cfg.devices 对不上，
+            // 这时拖一下会把「不相干的两台」对调并立刻写盘（见 ReorderCallback.onMove）。
+            // 房间视图同理（行位置由房间决定），批量态拖拽条让位给勾选框 —— 三种都不给拖。
+            i.dragHandle.setVisibility(selectionMode || roomView || filtered() ? View.GONE : View.VISIBLE);
             i.deviceMore.setVisibility(selectionMode ? View.GONE : View.VISIBLE);
             i.deviceSwitch.setVisibility(selectionMode ? View.GONE : View.VISIBLE);
             i.getRoot().setBackgroundResource(picked ? R.drawable.bg_glass_pill_panel : R.drawable.bg_row_input);
@@ -3102,13 +3224,20 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         @Override
         public boolean onMove(@NonNull RecyclerView rv, @NonNull RecyclerView.ViewHolder from,
                               @NonNull RecyclerView.ViewHolder to) {
-            // 房间视图/批量模式下行与 cfg.devices 不是一一对应，拖拽一律不接
-            if (roomView || selectionMode) return false;
+            // 房间视图/批量模式/搜索过滤下，行与 cfg.devices 不是一一对应，拖拽一律不接
+            if (roomView || selectionMode || filtered()) return false;
             // recyclerview 1.1.0 里还没有 getBindingAdapterPosition，用当时的等价 API
             int a = from.getAdapterPosition();
             int c = to.getAdapterPosition();
-            if (a < 0 || c < 0 || a >= cfg.devices.size() || c >= cfg.devices.size()) return false;
-            Collections.swap(cfg.devices, a, c);
+            // v562：按 did 定位，而不是直接拿行下标去 swap。上面已经挡掉「行序≠配置序」的几种情况，
+            // 这里再按 did 找一次，是为了将来任何新增视图都不用重新审一遍这段。
+            SimDevice da = adapter.deviceAt(a);
+            SimDevice dc = adapter.deviceAt(c);
+            if (da == null || dc == null) return false;
+            int ia = cfg.devices.indexOf(da);
+            int ic = cfg.devices.indexOf(dc);
+            if (ia < 0 || ic < 0) return false;
+            Collections.swap(cfg.devices, ia, ic);
             adapter.swapRows(a, c);
             adapter.notifyItemMoved(a, c);
             return true;

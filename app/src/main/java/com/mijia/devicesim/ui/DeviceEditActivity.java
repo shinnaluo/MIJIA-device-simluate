@@ -3324,6 +3324,10 @@ public class DeviceEditActivity extends SimActivity {
         }
         if (dev.token.isEmpty() && !Consts.TYPE_ZIGBEE_SUB.equals(dev.type)) dev.token = SimDevice.newToken();
         if (UiBackend.save(this, cfg)) {
+            // v562：编辑页选/改过的型号也算「最近用过」，否则从首页新建的同型号设备不进最近列表
+            if (dev.model != null && !dev.model.trim().isEmpty()) {
+                com.mijia.devicesim.core.ModelFavStore.touchRecent(this, dev.model.trim());
+            }
             commitAliases(aliasOriginalName);
             commitDefaults(aliasOriginalName);
             // v559：口令整句里带的旧设备名也一起换掉，否则改名后喊新名字不认
