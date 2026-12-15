@@ -1518,22 +1518,24 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
             }
             return;
         }
-        Uri u = mImportQueue.remove(0);
-        String raw = UiBackend.readText(this, u);
-        if (raw == null || raw.trim().isEmpty()) {
-            importSkip("文件是空的");
-            return;
-        }
-        // v451：类型判定抽成纯函数（logic/ImportKind，带单测）。以前是就地 startsWith('{')，
-        // 判不出来的一律当 CSV 去逐行比对，报出来的错跟真实原因对不上。
-        ImportKind.Kind kind = ImportKind.of(raw);
-        if (kind == ImportKind.Kind.VOICE_JSON) {
-            confirmImportVoice(raw, this::afterImportOne);
-        } else if (kind == ImportKind.Kind.CSV) {
-            confirmImportCsv(raw, this::afterImportOne);
-        } else {
-            importSkip("认不出这个文件：既不是指令表 JSON，也不是带表头的可读表");
-        }
+        final Uri u = mImportQueue.remove(0);
+        // v565：读文件挪到后台线程，并加 2MB 上限（以前在主线程一次读完任意大小的文件）
+        UiBackend.readImportText(this, u, UiBackend.IMPORT_MAX_BYTES, raw -> {
+            if (raw == null || raw.trim().isEmpty()) {
+                importSkip("文件是空的");
+                return;
+            }
+            // v451：类型判定抽成纯函数（logic/ImportKind，带单测）。以前是就地 startsWith('{')，
+            // 判不出来的一律当 CSV 去逐行比对，报出来的错跟真实原因对不上。
+            ImportKind.Kind kind = ImportKind.of(raw);
+            if (kind == ImportKind.Kind.VOICE_JSON) {
+                confirmImportVoice(raw, this::afterImportOne);
+            } else if (kind == ImportKind.Kind.CSV) {
+                confirmImportCsv(raw, this::afterImportOne);
+            } else {
+                importSkip("认不出这个文件：既不是指令表 JSON，也不是带表头的可读表");
+            }
+        }, () -> importSkip(UiBackend.tooLargeText(UiBackend.IMPORT_MAX_BYTES)));
     }
 
     /** 这一个处理完了（覆盖导入或按表合并都算），计数后走下一个。*/
@@ -1764,9 +1766,14 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
             boolean ok = UiBackend.writeText(this, uri, csv);
             Toasts.show(this, ok ? "可读表已导出，用 Excel/WPS 打开即可" : "导出失败：写不进这个位置");
         } else if (requestCode == REQ_IMPORT_VOICE) {
-            confirmImportVoice(UiBackend.readText(this, uri), null);
+            // v565：与批量导入同一条读法（后台 + 上限）
+            UiBackend.readImportText(this, uri, UiBackend.IMPORT_MAX_BYTES,
+                    raw -> confirmImportVoice(raw, null),
+                    () -> Toasts.show(this, UiBackend.tooLargeText(UiBackend.IMPORT_MAX_BYTES)));
         } else if (requestCode == REQ_IMPORT_CSV) {
-            confirmImportCsv(UiBackend.readText(this, uri), null);
+            UiBackend.readImportText(this, uri, UiBackend.IMPORT_MAX_BYTES,
+                    raw -> confirmImportCsv(raw, null),
+                    () -> Toasts.show(this, UiBackend.tooLargeText(UiBackend.IMPORT_MAX_BYTES)));
         }
     }
 

@@ -596,6 +596,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             roomView = !roomView;
             syncFilterChips();
             adapter.reload();
+            lastReloadKey = reloadKey();   // v565：手势重建过就别在下次回前台再白重建一遍
         });
         b.batchExit.setOnClickListener(v -> exitSelection());
         b.batchAll.setOnClickListener(v -> {
@@ -712,6 +713,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         invalidateSlowSignals();
         UiBackend.wakeHost(this);
         loadAndRefresh();
+        adoptPendingUndo();
         syncRemovedFromHost();
         startStatusPoll();
     }
@@ -868,8 +870,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         applyHomeRoomOrder();
         // v564：内容没变就别整表重建。从编辑页/详情页切回来时，以前每次都会
         // notifyDataSetChanged 一遍（所有行重新绑定 + 图标重新解码），设备多时回去那一下明显发涩。
-        String key = cfg.updatedAt + "|" + cfg.devices.size() + "|" + cfg.injectEnabled
-                + "|" + filter + "|" + roomView + "|" + sortField + "|" + sortDesc;
+        String key = reloadKey();
         if (!key.equals(lastReloadKey)) {
             adapter.reload();
             lastReloadKey = key;
@@ -879,6 +880,12 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
 
     /** 上一次重建列表时的「状态指纹」；相同就不重建。*/
     private String lastReloadKey;
+
+    private String reloadKey() {
+        if (cfg == null) return "";
+        return cfg.updatedAt + "|" + cfg.devices.size() + "|" + cfg.injectEnabled
+                + "|" + filter + "|" + roomView + "|" + sortField + "|" + sortDesc;
+    }
 
     /**
      * 底层顺序：先按家庭分，再按房间分（详见 {@link DeviceOrder}）。
@@ -934,7 +941,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         boolean self = UiBackend.moduleActive();
         boolean host = UiBackend.injected(report, mineVersion);
         long hostAt = UiBackend.capturedAt(report);
-        int voiceN = UiBackend.voiceCaptures(this);
+        int voiceN = voiceCapturesCached();
         boolean voiceAlive = voiceN > 0;
         // 本模块重启过米家之后，那份报告还是上一次进程留下的：capturedAt 早于重启时刻，
         // 就说明新 Hook 还没进米家进程，此时再说「已生效」是假话。
@@ -1024,6 +1031,25 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     private void invalidateSlowSignals() {
         slowSignalValid = false;
         targetInstalledAt = 0;
+        voiceCountAt = 0;
+    }
+
+    /**
+     * 小爱捕获条数：每 3 秒一跳的轮询里，这一项是唯一还在读整份调用日志（Provider 里
+     * 最多 200 条）再遍历一遍的活。条数本身是「有就行」的信号，10 秒一批足够 ——
+     * 真要立刻看到，切回前台会走 {@link #invalidateSlowSignals()} 重读。
+     */
+    private static final long VOICE_COUNT_TTL_MS = 10_000L;
+    private int voiceCountCache;
+    private long voiceCountAt;
+
+    private int voiceCapturesCached() {
+        long now = System.currentTimeMillis();
+        if (voiceCountAt == 0 || now - voiceCountAt > VOICE_COUNT_TTL_MS) {
+            voiceCountCache = UiBackend.voiceCaptures(this);
+            voiceCountAt = now;
+        }
+        return voiceCountCache;
     }
 
     private void refreshStatus() {
@@ -1183,41 +1209,21 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         // v547 的副本编号 / 实体后缀 / 共用提醒，这里只留统一入口。
         // v562：「置顶」排在详情之后 —— 它是最轻的一个开关，不该跟复制/导出抢位置
         // v564：房间视图里顺序由房间决定，移动项不出现（放上来也是白点）
-        String[] items = roomView
-                ? new String[]{
-                        getString(R.string.title_device_detail),
-                        d.pinned ? "取消置顶" : "置顶（排序时也留在最前）",
-                        "复制到…（新设备 / 同型号已有）",
-                        "导出此设备配置",
-                        "属性历史",
-                        getString(R.string.action_reset_state),
-                        "多选（批量操作）",
-                        getString(R.string.action_delete),
-                }
-                : new String[]{
-                        getString(R.string.title_device_detail),
-                        d.pinned ? "取消置顶" : "置顶（排序时也留在最前）",
-                        "上移一位",
-                        "下移一位",
-                        "复制到…（新设备 / 同型号已有）",
-                        "导出此设备配置",
-                        "属性历史",
-                        getString(R.string.action_reset_state),
-                        "多选（批量操作）",
-                        getString(R.string.action_delete),
-                };
+        // v565：房间视图里也给上移/下移（只在同一房间内换），原来这里整组不显示 ——
+        // 而这个视图恰恰是拖拽被禁掉的那个，等于房间内的顺序完全没法调。
+        String[] items = {
+                getString(R.string.title_device_detail),
+                d.pinned ? "取消置顶" : "置顶（排序时也留在最前）",
+                "上移一位" + (roomView ? "（同房间内）" : ""),
+                "下移一位" + (roomView ? "（同房间内）" : ""),
+                "复制到…（新设备 / 同型号已有）",
+                "导出此设备配置",
+                "属性历史",
+                getString(R.string.action_reset_state),
+                "多选（批量操作）",
+                getString(R.string.action_delete),
+        };
         Ui.list(this, d.name + "\n" + d.did, items, (dialog, which) -> {
-            if (roomView) {
-                if (which == 0) openDetail(d);
-                else if (which == 1) togglePin(d);
-                else if (which == 2) showCopyMenu(d);
-                else if (which == 3) exportDevice(d);
-                else if (which == 4) showHistory(d);
-                else if (which == 5) confirmResetState(d);
-                else if (which == 6) enterSelection(d.did);
-                else if (which == 7) confirmDelete(d);
-                return;
-            }
             if (which == 0) openDetail(d);
             else if (which == 1) togglePin(d);
             else if (which == 2) moveDevice(d, -1);
@@ -1274,18 +1280,8 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
 
     /** 单设备配置导出：复制到剪贴板，粘回来即按 DID 判定新增/覆盖/跳过。 */
     private void exportDevice(final SimDevice d) {
-        askRedaction(redact -> {
-            try {
-                JSONObject o = d.toJson();
-                if (redact) o.put("token", "***REDACTED***");
-                String json = o.toString(2);
-                UiKit.copy(this, json, "复制失败：没有内容", "米家单设备配置",
-                        "已复制「" + (d.name.isEmpty() ? d.model : d.name)
-                                + "」配置到剪贴板" + (redact ? "（令牌已脱敏）" : "（完整）"));
-            } catch (Throwable t) {
-                Toasts.show(this, "复制失败：" + t.getMessage());
-            }
-        });
+        // v565：实现收进 DeviceActions.exportOne，与详情页那份合并（顺带去掉 askRedaction 这层空壳）
+        Ui.redactChoice(this, redact -> DeviceActions.exportOne(this, d, redact));
     }
 
     /* ---------- 属性历史（本地 SDS） ---------- */
@@ -1485,6 +1481,12 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
 
     private void toggleSort(int field) {
         if (cfg == null || cfg.devices.isEmpty()) return;
+        // v565：房间视图按米家的家庭/房间顺序分组显示，排序在这边看不太出来，
+        // 却会把底层顺序改掉（退出房间视图才发现列表被重排过）—— 干脆不受理，说清原因。
+        if (roomView) {
+            Toasts.show(this, "房间视图按米家的房间顺序显示；先点「房间」切回列表再排序");
+            return;
+        }
         if (sortField != field) {
             // 从「不排序」或另一颗切过来：先记原顺序（已经在排序里换字段就不重记），这颗从正序开始
             if (sortField == 0) orderBeforeSort = didsOf(cfg.devices);
@@ -1541,10 +1543,19 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         if (cfg == null || d == null) return;
         int i = cfg.devices.indexOf(d);
         if (i < 0) return;
+        // 房间视图里只跟「同一个房间」的邻居换：跨房间换过去，分组顺序会把它拉回原房间，
+        // 看着就是点了没反应。
+        final String mine = roomView ? DeviceOrder.groupKey(d) : null;
         int j = i + dir;
-        while (j >= 0 && j < cfg.devices.size() && cfg.devices.get(j).pinned != d.pinned) j += dir;
+        while (j >= 0 && j < cfg.devices.size()
+                && (cfg.devices.get(j).pinned != d.pinned
+                    || (mine != null && !mine.equals(DeviceOrder.groupKey(cfg.devices.get(j)))))) {
+            j += dir;
+        }
         if (j < 0 || j >= cfg.devices.size()) {
-            Toasts.show(this, dir < 0 ? "已经是第一台了" : "已经是最后一台了");
+            Toasts.show(this, mine != null
+                    ? (dir < 0 ? "这个房间里的第一台了" : "这个房间里的最后一台了")
+                    : (dir < 0 ? "已经是第一台了" : "已经是最后一台了"));
             return;
         }
         Collections.swap(cfg.devices, i, j);
@@ -1564,8 +1575,27 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     /** 置顶 / 取消置顶：改一个字段、重排、落库；同一份配置在米家首页也会跟着挪到最前。*/
     private void togglePin(SimDevice d) {
         if (d == null || cfg == null) return;
+        // v565：置顶也进撤销栈。拖拽、排序、删除、重置都能退，唯独「置顶」点错了只能再点一次，
+        // 而它恰恰是最容易点错的那一类（行菜单第二项、手指刚好在那一带）。
+        final List<SimDevice> before = new ArrayList<>(cfg.devices);
+        String snapshot = null;
+        if (d.did != null) {
+            try {
+                snapshot = d.toJson().toString();
+            } catch (Throwable ignored) {
+                // 快照取不到就不带这条撤销；置顶本身照旧生效
+            }
+        }
+        final String devBefore = snapshot;
         d.pinned = !d.pinned;
         applyOrder(liftPinned(new ArrayList<>(cfg.devices)));
+        BatchUndo undo = new BatchUndo(d.pinned
+                ? "置顶「" + SimDevice.plainName(d.name, d.model) + "」"
+                : "取消置顶「" + SimDevice.plainName(d.name, d.model) + "」");
+        undo.order = before;
+        if (d.did != null && devBefore != null) undo.devicesBefore.put(d.did, devBefore);
+        pushUndo(undo);
+        showUndoBar();
         updateSortButtons();
         Toasts.show(this, d.pinned
                 ? "已置顶「" + SimDevice.plainName(d.name, d.model) + "」，排序时也留在最前"
@@ -1621,6 +1651,9 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     private void syncFilterChips() {
         styleChip(b.btnSortName, sortField == 1);
         styleChip(b.btnSortTime, sortField == 2);
+        // v565：房间视图里排序不受理，两颗 chip 压到半透明，别让人以为点了没反应
+        b.btnSortName.setAlpha(roomView ? 0.4f : 1f);
+        b.btnSortTime.setAlpha(roomView ? 0.4f : 1f);
         styleChip(b.btnRoom, roomView);
         styleChip(b.btnSearch, b.searchRow.getVisibility() == View.VISIBLE);
     }
@@ -1921,11 +1954,6 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     private JSONObject pendingExtras;
 
     /** 导出前问一句：脱敏（发给别人求助）/ 完整（自己留底）。默认脱敏，避免令牌泄露。*/
-    private void askRedaction(java.util.function.Consumer<Boolean> then) {
-        // v563：实现收进 {@link Ui#redactChoice}，与详情页导出共用同一份文案与顺序
-        Ui.redactChoice(this, then);
-    }
-
     /* ---------- 剪贴板导入 / 导出 ---------- */
 
     /** 剪贴板里识别出来的东西：整份配置 / 单台设备 / haMap 映射数组。 */
@@ -2849,6 +2877,20 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         UndoStore.save(this, undoStack, cfg);
     }
 
+    /**
+     * v565：收下详情页交过来的步骤（那边重置状态 / 置顶时写进 SharedPreferences）。
+     *
+     * <p>不这么做的话，「重置状态」在首页可撤销、在详情页不可撤销 —— 而详情页的确认框
+     * 也写着「可以点撤销」。现在两边走同一个撤销栈、同一条 doUndo。</p>
+     */
+    private void adoptPendingUndo() {
+        if (cfg == null) return;
+        List<BatchUndo> pending = UndoStore.takePending(this);
+        if (pending.isEmpty()) return;
+        for (BatchUndo u : pending) pushUndo(u);   // 旧→新，最后一步在栈顶
+        showUndoBar();
+    }
+
     /** 冷启动时把上次没撤销的步骤接回来；接不上就静默跳过。*/
     private void restoreUndoStack() {
         if (!undoStack.isEmpty()) return;
@@ -3115,16 +3157,12 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                         }
                         list.add(d);
                     }
-                    // 组内拖拽关着，没法手动调，所以按名称排 —— 至少可预期、找设备时能定位。
-                    java.text.Collator coll = java.text.Collator.getInstance(java.util.Locale.CHINA);
-                    coll.setStrength(java.text.Collator.PRIMARY);
+                    // v565：组内不再按名称重排。以前这里偷偷排一遍（理由是「组内拖不动，按名称
+                    // 至少可预期」），结果房间视图显示的组内顺序和米家首页房间里的实际顺序是两回事：
+                    // 底层顺序改了这边看不出来，这边看到的顺序米家又不认。现在只保留分组，
+                    // 组内保持底层顺序，和首页真正一致；要调就长按行「上移 / 下移」（同房间内）。
                     for (Map.Entry<String, List<SimDevice>> e : groups.entrySet()) {
-                        final List<SimDevice> list = e.getValue();
-                        Collections.sort(list, (x, y) -> {
-                            int byName = coll.compare(nz(x.name), nz(y.name));
-                            if (byName != 0) return byName;
-                            return coll.compare(nz(x.model), nz(y.model));
-                        });
+                        List<SimDevice> list = e.getValue();
                         String[] meta = groupMeta.get(e.getKey());
                         String home = meta == null ? "" : meta[0];
                         String room = meta == null ? Consts.DEFAULT_ROOM : meta[1];

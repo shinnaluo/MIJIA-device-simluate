@@ -268,6 +268,53 @@ final class UndoStore {
         return out;
     }
 
+    /* ---------- 跨页面交接（v565） ---------- */
+
+    /**
+     * 详情页做的动作（重置状态 / 置顶）也算「一次操作」，但撤销条挂在首页上。
+     *
+     * <p>以前详情页这两件事直接落库、不留痕迹：首页同一个「重置状态」能撤销，进来点就没有，
+     * 确认框里「重置后可以点底部撤销」这句话在详情页是假的。这里把待认领的一步写到
+     * SharedPreferences，首页 onResume 时收进撤销栈 —— 用的还是同一条 {@code doUndo()}。</p>
+     */
+    private static final String KEY_PENDING = "pending";
+    /** 最多攒三步：再多就超出撤销栈本身的意义了。*/
+    private static final int PENDING_DEPTH = 3;
+
+    static void savePending(Context ctx, MainActivity.BatchUndo u, String gen) {
+        if (ctx == null || u == null || u.isEmpty()) return;
+        try {
+            JSONArray arr = new JSONArray();
+            String old = prefs(ctx).getString(KEY_PENDING, null);
+            if (old != null && !old.trim().isEmpty()) arr = new JSONArray(old);
+            arr.put(toJson(u, gen));
+            while (arr.length() > PENDING_DEPTH) arr.remove(0);
+            prefs(ctx).edit().putString(KEY_PENDING, arr.toString()).apply();
+        } catch (Throwable t) {
+            Log.v("交接撤销快照失败: " + t);
+        }
+    }
+
+    /** 取走全部待认领的步骤（旧→新，调用方按顺序压栈）；取完即清。*/
+    static List<MainActivity.BatchUndo> takePending(Context ctx) {
+        List<MainActivity.BatchUndo> out = new ArrayList<MainActivity.BatchUndo>();
+        if (ctx == null) return out;
+        try {
+            SharedPreferences p = prefs(ctx);
+            String raw = p.getString(KEY_PENDING, null);
+            if (raw == null || raw.trim().isEmpty()) return out;
+            p.edit().remove(KEY_PENDING).apply();
+            JSONArray arr = new JSONArray(raw);
+            for (int i = 0; i < arr.length(); i++) {
+                MainActivity.BatchUndo u = fromJson(arr.optJSONObject(i));
+                if (u != null && !u.isEmpty()) out.add(u);
+            }
+        } catch (Throwable t) {
+            Log.v("交接撤销快照读回失败: " + t);
+        }
+        return out;
+    }
+
     private static SharedPreferences prefs(Context ctx) {
         return ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }

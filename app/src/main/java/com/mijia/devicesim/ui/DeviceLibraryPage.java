@@ -1311,7 +1311,13 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
     /** 支持两种文件：单个 spec 对象，或 {model:spec} / [spec,...] 的批量格式。*/
     void doImportSpecs(Uri uri) {
         if (uri == null) return;
-        String text = UiBackend.readText(this, uri);
+        // v565：读文件挪到后台并加 2MB 上限 —— spec 批量包可以很大，以前在主线程一次读完
+        UiBackend.readImportText(this, uri, UiBackend.IMPORT_MAX_BYTES,
+                this::applyImportSpecs,
+                () -> Toasts.show(this, UiBackend.tooLargeText(UiBackend.IMPORT_MAX_BYTES)));
+    }
+
+    private void applyImportSpecs(String text) {
         if (text == null) {
             Toasts.show(this, R.string.msg_import_failed);
             return;

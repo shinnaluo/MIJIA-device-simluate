@@ -2574,17 +2574,33 @@ public class DeviceEditActivity extends SimActivity {
     /** 玻璃卡片设备列表：设备库同款「左产品图 + 右昵称粗体 + 型号/家庭小字」。*/
     private void showRealDeviceList(final List<RealRow> rows, final Map<String, String> homeNames,
                                     final String pickedHome) {
-        final String title = "选一台米家真设备（" + (pickedHome == null ? "全部家庭" : pickedHome) + "）";
         // 设备库型号目录（按 model 找产品图），没加载过就加载一次；加载失败则只显示文字
-        DeviceCatalog catalog = DeviceCatalog.cached();
+        final DeviceCatalog catalog = DeviceCatalog.cached();
         if (catalog == null) {
-            try {
-                catalog = DeviceCatalog.load(this);
-            } catch (Throwable ignored) {
-                // 目录不可用时仍可绑定，只是没有图片
-            }
+            // v565：解析整份目录（catalog.bin + 图标 + 16 个详情分片）是几 MB 的活，
+            // 以前在主线程干，第一次点「转发到真机」会明显顿一下；现在后台装好再弹。
+            Toasts.show(this, "正在准备型号图标…");
+            new Thread(() -> {
+                DeviceCatalog loaded = null;
+                try {
+                    loaded = DeviceCatalog.load(this);
+                } catch (Throwable ignored) {
+                    // 目录不可用也照样能选，只是没有产品图
+                }
+                final DeviceCatalog ok = loaded;
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    showRealDeviceList(rows, homeNames, pickedHome, ok);
+                });
+            }, "catalog-for-picker").start();
+            return;
         }
-        final DeviceCatalog catalogForList = catalog;
+        showRealDeviceList(rows, homeNames, pickedHome, catalog);
+    }
+
+    private void showRealDeviceList(final List<RealRow> rows, final Map<String, String> homeNames,
+                                    final String pickedHome, final DeviceCatalog catalog) {
+        final String title = "选一台米家真设备（" + (pickedHome == null ? "全部家庭" : pickedHome) + "）";
         try {
             ScrollView scroll = new ScrollView(this);
             LinearLayout box = new LinearLayout(this);
@@ -2630,8 +2646,8 @@ public class DeviceEditActivity extends SimActivity {
                 fbox.setPadding(fp, Ui.dp(this, Ui.SPACE_S), fp, Ui.dp(this, Ui.SPACE_S));
                 for (RealRow r : fallback) {
                     String url = "";
-                    if (catalogForList != null && r.model != null && !r.model.isEmpty()) {
-                        DeviceCatalog.Item it = catalogForList.find(r.model);
+                    if (catalog != null && r.model != null && !r.model.isEmpty()) {
+                        DeviceCatalog.Item it = catalog.find(r.model);
                         if (it != null && it.icon != null) url = it.icon;
                     }
                     addRealDeviceRow(fbox, r, homeNames, url);

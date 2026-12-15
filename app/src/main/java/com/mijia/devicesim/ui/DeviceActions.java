@@ -7,6 +7,7 @@ package com.mijia.devicesim.ui;
 import android.app.Activity;
 
 import com.mijia.devicesim.core.ConfigChannel;
+import com.mijia.devicesim.core.Toasts;
 import com.mijia.devicesim.core.HaOverview;
 import com.mijia.devicesim.core.DeviceClone;
 import com.mijia.devicesim.core.DeviceOrder;
@@ -145,6 +146,25 @@ public final class DeviceActions {
         }
         DeviceOrder.resequence(cfg.devices);
         return created;
+    }
+
+    /**
+     * v565：单设备配置复制到剪贴板 —— 首页行菜单与详情页共用这一份。
+     *
+     * <p>以前两处各写一遍「取 JSON → 打码 token → 拼提示」，文案已经开始分叉
+     * （一处带「（完整）」、一处的失败兜底不一样）。</p>
+     */
+    public static void exportOne(Activity act, SimDevice d, boolean redact) {
+        if (act == null || d == null) return;
+        try {
+            org.json.JSONObject o = d.toJson();
+            if (redact) o.put("token", "***REDACTED***");
+            UiKit.copy(act, o.toString(2), "复制失败：没有内容", "米家单设备配置",
+                    "已复制「" + (d.name == null || d.name.isEmpty() ? d.model : d.name)
+                            + "」配置" + (redact ? "（令牌已脱敏）" : "（完整）"));
+        } catch (Throwable t) {
+            Toasts.show(act, "复制失败：" + t.getMessage());
+        }
     }
 
     /** 是否有 HA 映射；克隆确认框据此决定要不要显示「加实体后缀」。 */

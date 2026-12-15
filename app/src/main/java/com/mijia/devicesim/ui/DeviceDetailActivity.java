@@ -459,14 +459,21 @@ public class DeviceDetailActivity extends SimActivity {
                 DeviceHistoryDialog.show(this, dev);
             } else if (which == 1) {
                 Ui.confirm(this, getString(R.string.action_reset_state),
-                        "只清本地状态，不动配置和 HA 映射；重启米家后会按初始值重新起。",
+                        "只清本地状态，不动配置和 HA 映射；重启米家后会按初始值重新起。"
+                                + "\n\n重置后可以点首页底部的「撤销」整份还原。",
                         getString(R.string.action_reset_state), () -> {
-                            if (StateBridge.resetDevice(this, dev.did)) {
-                                renderStatusCard();
-                                Toasts.show(this, getString(R.string.msg_detail_state_reset));
-                            } else {
+                            Map<String, Object> before = StateBridge.readDevice(this, dev.did);
+                            if (!StateBridge.resetDevice(this, dev.did)) {
                                 Toasts.show(this, "重置失败：读不到本地状态");
+                                return;
                             }
+                            // v565：和首页同一个动作要有同一份后悔药 —— 把这一步交接给首页的撤销栈
+                            MainActivity.BatchUndo undo =
+                                    new MainActivity.BatchUndo("重置状态「" + dev.name + "」");
+                            undo.stateBefore.put(dev.did, before);
+                            UndoStore.savePending(this, undo, null);
+                            renderStatusCard();
+                            Toasts.show(this, getString(R.string.msg_detail_state_reset));
                         }, null);
             } else if (which == 2) {
                 exportThis(dev);
@@ -485,6 +492,16 @@ public class DeviceDetailActivity extends SimActivity {
     private void togglePinThis(SimDevice dev) {
         SimConfig cfg = UiBackend.config();
         if (dev == null || cfg == null) return;
+        // v565：先留一份「动手之前」的快照（顺序 + 这台设备），再改。以前这里直接落库走人，
+        // 首页同一个置顶开关点错了还能退回原位，详情页点错了只能再点一次。
+        final java.util.List<SimDevice> before = new java.util.ArrayList<>(cfg.devices);
+        String snapshot = null;
+        try {
+            snapshot = dev.toJson().toString();
+        } catch (Throwable ignored) {
+            // 快照取不到就不带这条撤销；置顶本身照旧生效
+        }
+        final String devBefore = snapshot;
         dev.pinned = !dev.pinned;
         java.util.List<SimDevice> ordered =
                 com.mijia.devicesim.core.DeviceOrder.liftPinned(new java.util.ArrayList<>(cfg.devices));
@@ -495,6 +512,12 @@ public class DeviceDetailActivity extends SimActivity {
             Toasts.show(this, getString(R.string.msg_save_failed));
             return;
         }
+        MainActivity.BatchUndo undo = new MainActivity.BatchUndo(dev.pinned
+                ? "置顶「" + SimDevice.plainName(dev.name, dev.model) + "」"
+                : "取消置顶「" + SimDevice.plainName(dev.name, dev.model) + "」");
+        undo.order = before;
+        if (dev.did != null && devBefore != null) undo.devicesBefore.put(dev.did, devBefore);
+        UndoStore.savePending(this, undo, null);
         Toasts.show(this, dev.pinned
                 ? "已置顶「" + SimDevice.plainName(dev.name, dev.model) + "」，排序时也留在最前"
                 : "已取消置顶「" + SimDevice.plainName(dev.name, dev.model) + "」");
@@ -502,17 +525,8 @@ public class DeviceDetailActivity extends SimActivity {
 
     private void exportThis(final SimDevice dev) {
         // v563：与首页导出共用同一套「脱敏 / 完整」选择，脱敏项固定排第一
-        Ui.redactChoice(this, redact -> {
-            try {
-                JSONObject o = dev.toJson();
-                if (redact) o.put("token", "***REDACTED***");
-                UiKit.copy(this, o.toString(2), "复制失败：没有内容", "米家单设备配置",
-                        "已复制「" + (dev.name.isEmpty() ? dev.model : dev.name)
-                                + "」配置" + (redact ? "（令牌已脱敏）" : "（完整）"));
-            } catch (Throwable t) {
-                Toasts.show(this, "复制失败：" + t.getMessage());
-            }
-        });
+        // v565：与首页行菜单共用 DeviceActions.exportOne，两处文案不会再分叉
+        Ui.redactChoice(this, redact -> DeviceActions.exportOne(this, dev, redact));
     }
 
     private void editThis() {
@@ -533,7 +547,7 @@ public class DeviceDetailActivity extends SimActivity {
             return;
         }
         Ui.list(this, "复制「" + SimDevice.plainName(dev.name, dev.model) + "」到…",
-                new String[]{"新建副本（整机克隆）", "同步映射到同型号…"},
+                new String[]{"新建副本（整机克隆）", getString(R.string.action_sync_map)},
                 (dialog, which) -> {
                     if (which == 0) {
                         cloneThis();

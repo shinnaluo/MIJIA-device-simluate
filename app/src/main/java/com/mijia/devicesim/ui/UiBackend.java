@@ -173,17 +173,6 @@ final class UiBackend {
         return sb.toString();
     }
 
-    /** 米家进程上报的 Hook 版本；没上报过返回 null。*/
-    static String hostReportedVersion(Context ctx) {
-        org.json.JSONObject r = hostReport(ctx);
-        return r == null ? null : r.optString("moduleVersion", "?");
-    }
-
-    /** 米家那份报告写出来的时刻（毫秒）；没上报过或字段缺失都返回 0。*/
-    static long hostCapturedAt(Context ctx) {
-        return capturedAt(hostReport(ctx));
-    }
-
     /** v564：已经读过报告时直接用这份算，别再为同一份报告再走一趟 Provider。*/
     static long capturedAt(org.json.JSONObject r) {
         return r == null ? 0L : r.optLong("capturedAt", 0L);
@@ -325,6 +314,38 @@ final class UiBackend {
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    /**
+     * v565：导入类文件统一的读法 —— 后台线程读、带回体积上限、读完回主线程。
+     *
+     * <p>首页的配置导入在 v564 已经这么做了，语音表、可读表、设备库 spec 三个入口还留在
+     * 「主线程一次读完整个文件」的老写法上：这几处同样是文件选择器给的任意文件，
+     * 选错一个大包就会把界面钉住。</p>
+     */
+    static final long IMPORT_MAX_BYTES = 2L * 1024 * 1024;
+
+    static void readImportText(final Context ctx, final Uri uri, final long maxBytes,
+                               final java.util.function.Consumer<String> ok,
+                               final Runnable tooLarge) {
+        final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+        new Thread(() -> {
+            final boolean[] big = new boolean[1];
+            final String text = readTextCapped(ctx, uri, maxBytes, big);
+            h.post(() -> {
+                if (big[0]) {
+                    if (tooLarge != null) tooLarge.run();
+                    return;
+                }
+                if (ok != null) ok.accept(text);
+            });
+        }, "import-reader").start();
+    }
+
+    /** 超限时统一说这句话，免得几个页面几种说法。*/
+    static String tooLargeText(long maxBytes) {
+        long mb = Math.max(1L, maxBytes / (1024 * 1024));
+        return "文件太大（超过 " + mb + "MB），先确认有没有选错文件";
     }
 
     static String readText(Context ctx, Uri uri) {
