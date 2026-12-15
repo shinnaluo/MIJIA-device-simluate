@@ -100,6 +100,60 @@ public final class VoiceRuleEdit {
         return null;
     }
 
+    /**
+     * v570：重新生成口令表时把「单条停用」带过去。
+     *
+     * <p>生成是全量重建：rules 从设备配置重新拼一份，原来每条上的 {@code enabled} 不会跟过去，
+     * 于是用户停用过的口令会静默恢复成启用 —— 开关看着在，重新生成一次就失效了。
+     * 这里按「口令 + 目标签名」把停用状态回填到新表：签名一致才算同一条，
+     * 改了说法或换了目标的自然当作新口令（默认启用）。</p>
+     *
+     * @param oldJson 生成前的 voice.json，可为 null
+     * @param newJson 刚生成出来的 voice.json
+     * @return 回填后的 JSON；没有可回填项时原样返回 newJson
+     */
+    public static String preserveDisabled(String oldJson, String newJson) {
+        if (newJson == null || newJson.trim().isEmpty()) return newJson;
+        if (oldJson == null || oldJson.trim().isEmpty()) return newJson;
+        try {
+            JSONArray oldRules = new JSONObject(oldJson).optJSONArray("rules");
+            if (oldRules == null || oldRules.length() == 0) return newJson;
+            java.util.Set<String> off = new java.util.HashSet<String>();
+            for (int i = 0; i < oldRules.length(); i++) {
+                JSONObject r = oldRules.optJSONObject(i);
+                if (r == null || r.optBoolean("enabled", true)) continue;
+                off.add(sig(r));
+            }
+            if (off.isEmpty()) return newJson;
+            JSONObject root = new JSONObject(newJson);
+            JSONArray rules = root.optJSONArray("rules");
+            if (rules == null) return newJson;
+            int hit = 0;
+            for (int i = 0; i < rules.length(); i++) {
+                JSONObject r = rules.optJSONObject(i);
+                if (r == null) continue;
+                if (!off.contains(sig(r))) continue;
+                r.put("enabled", false);
+                hit++;
+            }
+            return hit == 0 ? newJson : root.toString();
+        } catch (Throwable ignored) {
+            return newJson;
+        }
+    }
+
+    /** 一条口令的身份：口令 + 目标（服务/实体/参数/本地转发）。*/
+    private static String sig(JSONObject r) {
+        String phrase = r.optString("phrase", "").trim();
+        String service = r.optString("service", "").trim();
+        String entity = r.optString("entityId", "").trim();
+        JSONObject payload = r.optJSONObject("payload");
+        JSONObject lf = r.optJSONObject("localForward");
+        return phrase + '\u0002' + service + '\u0002' + entity + '\u0002'
+                + (payload == null ? "" : payload.toString()) + '\u0002'
+                + (lf == null ? "" : lf.toString());
+    }
+
     /** v569：口令表里有几条是停用的（导出/统计用）。*/
     public static int countDisabled(String json) {
         try {

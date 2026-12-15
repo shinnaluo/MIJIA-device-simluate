@@ -159,6 +159,8 @@ public class DeviceDetailActivity extends SimActivity {
     private SimDevice statusDevice;
     private static final int DETAIL_SPEC_COUNT = 68;
     private final ExecutorService pool = Executors.newSingleThreadExecutor();
+    /** 「使用情况」的行：更新最后一行的分隔线要用到，异步回填日志时也得能取到那一行。*/
+    private final java.util.List<RowDetailFieldBinding> usageRows = new java.util.ArrayList<>();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -646,6 +648,7 @@ public class DeviceDetailActivity extends SimActivity {
      */
     private void renderUsage() {
         b.listUsage.removeAllViews();
+        usageRows.clear();
         final String selfDid = did == null ? "" : did.trim();
         java.util.List<SimDevice> same = new java.util.ArrayList<>();
         SimDevice self = null;
@@ -664,47 +667,51 @@ public class DeviceDetailActivity extends SimActivity {
         } catch (Throwable ignored) {
         }
 
-        // 流水按时间倒序取前 5 条；同时统计 24 小时内的调用次数
-        java.util.List<JSONObject> hits = new java.util.ArrayList<>();
-        long dayAgo = System.currentTimeMillis() - 24L * 60 * 60 * 1000;
-        com.mijia.devicesim.core.CallStats.Tally tally = null;
-        try {
-            String rawLog = UiBackend.readCallLog(this);
-            // v555：带 did 时按这一台统计；从型号库进来没有 did，才退回同型号合计
-            tally = selfDid.isEmpty()
-                    ? com.mijia.devicesim.core.CallStats.ofModel(rawLog, model, dayAgo)
-                    : com.mijia.devicesim.core.CallStats.ofDevice(rawLog, selfDid, dayAgo);
-            JSONArray arr = new JSONArray(rawLog);
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject o = arr.optJSONObject(i);
-                if (o == null) continue;
-                if (!selfDid.isEmpty()) {
-                    if (!selfDid.equals(o.optString("did", ""))) continue;
-                } else if (!model.equals(o.optString("model", ""))) {
-                    continue;
-                }
-                if (hits.size() < 5) hits.add(o);
-            }
-        } catch (Throwable ignored) {
-        }
-
-        java.util.List<String[]> rows = new java.util.ArrayList<>();
         if (!selfDid.isEmpty()) {
             String name = self == null ? "这台已不在配置里" : self.name;
-            rows.add(new String[]{"这台设备", "did",
-                    name + (self == null ? "" : (self.enabled ? "（启用）" : "（停用）"))});
+            addUsageRow("这台设备", "did",
+                    name + (self == null ? "" : (self.enabled ? "（启用）" : "（停用）")));
         }
         if (same.isEmpty()) {
-            rows.add(new String[]{"同型号", "count", "还没建过这个型号的模拟设备"});
+            addUsageRow("同型号", "count", "还没建过这个型号的模拟设备");
         } else {
-            rows.add(new String[]{"同型号", "count", same.size() + " 台（启用 " + enabled + " 台）"});
+            addUsageRow("同型号", "count", same.size() + " 台（启用 " + enabled + " 台）");
         }
-        if (hits.isEmpty()) {
-            rows.add(new String[]{"最近调用", "log",
-                    same.isEmpty() ? "没有调用记录" : "24 小时 0 次；调用一次后这里会出现时间与结果"});
-        } else {
-            rows.add(new String[]{"最近调用", "log",
-                    com.mijia.devicesim.core.CallStats.describe(tally) + "；下面是最近 5 条"});
+
+        // 最近调用这段依赖调用流水（Provider 里最多 1MB），以前在主线程读一次再全量解析三遍。
+        // v570：先占一行「读取中」，读到再回填，页面打开不再等日志。
+        final RowDetailFieldBinding logRow = addUsageRow("最近调用", "log", "读取中…");
+        final boolean noDevices = same.isEmpty();
+        CallLogCache.load(this, rawLog -> {
+            if (isFinishing() || isDestroyed() || logRow.getRoot().getParent() == null) return;
+            long dayAgo = System.currentTimeMillis() - 24L * 60 * 60 * 1000;
+            java.util.List<JSONObject> hits = new java.util.ArrayList<>();
+            com.mijia.devicesim.core.CallStats.Tally tally = null;
+            try {
+                // v555：带 did 时按这一台统计；从型号库进来没有 did，才退回同型号合计
+                tally = selfDid.isEmpty()
+                        ? com.mijia.devicesim.core.CallStats.ofModel(rawLog, model, dayAgo)
+                        : com.mijia.devicesim.core.CallStats.ofDevice(rawLog, selfDid, dayAgo);
+                JSONArray arr = new JSONArray(rawLog);
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject o = arr.optJSONObject(i);
+                    if (o == null) continue;
+                    if (!selfDid.isEmpty()) {
+                        if (!selfDid.equals(o.optString("did", ""))) continue;
+                    } else if (!model.equals(o.optString("model", ""))) {
+                        continue;
+                    }
+                    if (hits.size() < 5) hits.add(o);
+                }
+            } catch (Throwable ignored) {
+            }
+            if (hits.isEmpty()) {
+                logRow.fieldValue.setText(noDevices ? "没有调用记录"
+                        : "24 小时 0 次；调用一次后这里会出现时间与结果");
+                return;
+            }
+            logRow.fieldValue.setText(com.mijia.devicesim.core.CallStats.describe(tally)
+                    + "；下面是最近 5 条");
             for (JSONObject o : hits) {
                 String key = o.optString("key", "");
                 String in = o.optString("in", "");
@@ -713,25 +720,30 @@ public class DeviceDetailActivity extends SimActivity {
                 if (!out.isEmpty()) detail += " → " + out;
                 long ms = o.optLong("ms", 0);
                 if (ms > 0) detail += "  " + ms + "ms";
-                rows.add(new String[]{timeStamp(o.optLong("ts", 0)),
-                        com.mijia.devicesim.core.CallStats.opLabel(o.optString("op", "")), detail});
+                addUsageRow(timeStamp(o.optLong("ts", 0)),
+                        com.mijia.devicesim.core.CallStats.opLabel(o.optString("op", "")), detail);
             }
-        }
+        });
+    }
 
+    /** 「使用情况」的每一行都走这里，保证长按复制、分隔线（最后一行不画）两处口径一致。*/
+    private RowDetailFieldBinding addUsageRow(String label, String key, String value) {
         LayoutInflater inf = LayoutInflater.from(this);
-        for (int i = 0; i < rows.size(); i++) {
-            RowDetailFieldBinding row = RowDetailFieldBinding.inflate(inf, b.listUsage, false);
-            row.fieldLabel.setText(rows.get(i)[0]);
-            row.fieldKey.setText(rows.get(i)[1]);
-            row.fieldValue.setText(rows.get(i)[2]);
-            final String label = rows.get(i)[0];
-            row.getRoot().setOnLongClickListener(v -> {
-                copyValue(label, row.fieldValue.getText().toString());
-                return true;
-            });
-            row.fieldDivider.setVisibility(i == rows.size() - 1 ? View.GONE : View.VISIBLE);
-            b.listUsage.addView(row.getRoot());
+        RowDetailFieldBinding row = RowDetailFieldBinding.inflate(inf, b.listUsage, false);
+        row.fieldLabel.setText(label);
+        row.fieldKey.setText(key);
+        row.fieldValue.setText(value);
+        row.getRoot().setOnLongClickListener(v -> {
+            copyValue(label, row.fieldValue.getText().toString());
+            return true;
+        });
+        b.listUsage.addView(row.getRoot());
+        usageRows.add(row);
+        for (int i = 0; i < usageRows.size(); i++) {
+            usageRows.get(i).fieldDivider.setVisibility(
+                    i == usageRows.size() - 1 ? View.GONE : View.VISIBLE);
         }
+        return row;
     }
 
     /** 流水时间戳：当天的只显示时分秒，隔天的带上月日时分秒（与首页属性历史同一口径）。*/

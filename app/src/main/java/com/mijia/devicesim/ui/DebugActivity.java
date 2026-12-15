@@ -240,8 +240,14 @@ public class DebugActivity extends SimActivity {
 
     /* ---------- 调用流水 ---------- */
 
+    /** v570：流水最多 1MB，原来在打开页面时同步读 + 解析，现在与其他两处共用短缓存和后台读。*/
     private void renderCalls() {
-        String raw = UiBackend.readCallLog(this);
+        b.callLogList.setText("正在读调用流水…");
+        CallLogCache.load(this, this::renderCallsFrom);
+    }
+
+    private void renderCallsFrom(String raw) {
+        if (isFinishing() || isDestroyed()) return;
         JSONArray a;
         try {
             a = new JSONArray(raw);
@@ -273,6 +279,7 @@ public class DebugActivity extends SimActivity {
 
     private void clearCalls() {
         boolean ok = ConfigChannel.writeCallLog(this, "[]");
+        CallLogCache.invalidate();
         Toasts.show(this, ok ? R.string.msg_calls_cleared : R.string.msg_save_failed);
         renderCalls();
     }

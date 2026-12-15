@@ -529,10 +529,10 @@ public class HaOverviewActivity extends SimActivity {
         ScrollView sv = new ScrollView(this);
         sv.addView(wrap);
         new AlertDialog.Builder(this)
-                .setTitle("复制到同型号设备")
+                .setTitle(com.mijia.devicesim.R.string.dlg_copy_hama_title)
                 .setMessage(HaMapCopy.confirmMessage(entries, others.size()))
                 .setView(sv)
-                .setPositiveButton("复制", (d, w) -> {
+                .setPositiveButton(com.mijia.devicesim.R.string.action_copy, (d, w) -> {
                     List<SimDevice> picked = new ArrayList<>();
                     for (int i = 0; i < boxes.size(); i++) {
                         if (boxes.get(i).isChecked()) picked.add(others.get(i));
@@ -543,6 +543,7 @@ public class HaOverviewActivity extends SimActivity {
                 .show();
     }
 
+    /** v570：写入 / 回滚 / 通知米家与设备编辑页共用 {@link HaMapBulk}，两处不再各写一套。*/
     private void applyBulkCopy(SimDevice src, List<SimDevice> targets) {
         if (targets == null || targets.isEmpty()) {
             Toasts.show(this, "没有勾选设备");
@@ -554,37 +555,24 @@ public class HaOverviewActivity extends SimActivity {
             return;
         }
         copyUndo.clear();
-        for (SimDevice t : targets) {
-            copyUndo.put(t.did, HaBridge.haMapOf(t));
-            HaBridge.setHaMap(t, json);
-        }
-        SimConfig cfg = UiBackend.config();
-        boolean saved = UiBackend.save(this, cfg);
-        if (!saved) {
-            // 保存失败就把内存里的覆盖还原，避免界面显示已复制、实际没落库
-            UiBackend.revert(this);
-            copyUndo.clear();
-            Toasts.show(this, Ui.saveFail(this, com.mijia.devicesim.R.string.what_save));
+        HaMapBulk.Receipt receipt = HaMapBulk.apply(this, targets, json);
+        if (!receipt.saved) {
+            Toasts.show(this, Ui.saveFail(this, com.mijia.devicesim.R.string.what_copy));
+            reload();
             return;
         }
-        ConfigChannel.notifyConfigChanged(this);
-        Toasts.show(this, "已覆盖 " + targets.size() + " 台，可撤销一次");
+        copyUndo.putAll(receipt.before);
+        Toasts.show(this, "已复制到 " + receipt.count + " 台，可撤销一次");
         reload();
     }
 
     private void undoCopy() {
         if (copyUndo.isEmpty()) return;
-        SimConfig cfg = UiBackend.config();
-        if (cfg == null) return;
-        for (Map.Entry<String, String> e : copyUndo.entrySet()) {
-            SimDevice d = cfg.findByDid(e.getKey());
-            if (d != null) HaBridge.setHaMap(d, e.getValue());
-        }
-        boolean saved = UiBackend.save(this, cfg);
-        if (!saved) UiBackend.revert(this);
+        boolean ok = HaMapBulk.undo(this, copyUndo);
         copyUndo.clear();
-        Toasts.show(this, saved ? "已撤销上次批量复制"
-                : Ui.fail(this, com.mijia.devicesim.R.string.what_undo, com.mijia.devicesim.R.string.fail_channel));
+        Toasts.show(this, ok ? "已撤销上次批量复制"
+                : Ui.fail(this, com.mijia.devicesim.R.string.what_undo,
+                        com.mijia.devicesim.R.string.fail_channel));
         reload();
     }
 

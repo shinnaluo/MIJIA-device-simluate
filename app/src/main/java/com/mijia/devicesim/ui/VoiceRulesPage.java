@@ -269,8 +269,14 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
             caret.setText(mStatusExpanded ? "▴" : "▾");
         });
         card.addView(head);
+        int disabled = 0;
+        for (VoiceRuleStore.Rule r : cfg.rules) {
+            if (!r.enabled) disabled++;
+        }
         statusBody.addView(kv("启用", cfg.enabled ? "是" : "否"));
-        statusBody.addView(kv("口令条数", String.valueOf(cfg.rules.size())));
+        // v570：单条停用的口令喊不响，条数里必须能看见，否则「42 条」看不出有 6 条是哑的
+        statusBody.addView(kv("口令条数", cfg.rules.size() + " 条"
+                + (disabled > 0 ? "（" + disabled + " 条停用）" : "")));
         statusBody.addView(kv("配置来源", sourceName(cfg.source)));
         statusBody.addView(kv("模糊匹配", "开（同音错字 / 倒装 / 中文数字；开关与数字严格区分）"));
         statusBody.addView(kv("HA 连接", haStatus()));
@@ -344,8 +350,10 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         // v428：空调按「家庭 + 房间」合并，需要知道每条口令属于哪台设备
         final SimConfig devCfg0 = ConfigRepository.current();
         final List<SimDevice> devices0 = devCfg0 == null ? new ArrayList<SimDevice>() : devCfg0.devices;
+        int liveCount = 0;
         for (VoiceRuleStore.Rule r : cfg.rules) {
-            if (!r.valid()) continue;
+            if (!r.valid() || !r.enabled) continue;
+            liveCount++;
             VoiceRuleGrouping.Group g = VoiceRuleGrouping.classify(r, devices0, cfg.aliases);
             if (g == null) {
                 others.add(r);
@@ -359,8 +367,12 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
             }
         }
 
-        mList.addView(section("口令 → 效果对照（" + cfg.rules.size() + " 条口令，"
-                + "合并为 " + (groups.size() + others.size()) + " 张卡）"));
+        // v570：停用的口令喊不响，不该在「口令 → 效果对照」里冒充可用口令；
+        // 条数按启用算，另有停用时在后面标一句，别让人以为凭空少了。
+        mList.addView(section("口令 → 效果对照（" + liveCount + " 条口令"
+                + (cfg.rules.size() > liveCount ? "，另有 " + (cfg.rules.size() - liveCount)
+                        + " 条停用" : "")
+                + "，合并为 " + (groups.size() + others.size()) + " 张卡）"));
         TextView cmpHint = text("按设备表顺序。改说法用上面的「默认指令」或「设备别名」；模糊匹配兜同音错字和倒装。",
                 12, false, C_SUB);
         cmpHint.setPadding(0, 0, 0, Ui.dp(host, Ui.SPACE_M));
@@ -391,9 +403,12 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
                 applyFilter();
             }
         });
-        if (cfg.rules.isEmpty()) {
+        if (liveCount == 0) {
             LinearLayout empty = card();
-            empty.addView(text("还没有口令表，点上方「生成语音指令表」。", 14, false, C_WARN));
+            empty.addView(text(cfg.rules.isEmpty()
+                    ? "还没有口令表，点上方「生成语音指令表」。"
+                    : "这张表的 " + cfg.rules.size() + " 条口令全被停用了，"
+                            + "下面「单条维护」里可以逐条恢复。", 14, false, C_WARN));
             mList.addView(empty);
         } else {
             // v332：卡片按设备表顺序显示，认不出设备的（历史口令）排末尾。
@@ -623,12 +638,21 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         Button toggle = button(r.enabled ? "停用" : "启用");
         Button del = button("删");
         del.setTextColor(Ui.warn(this));
+        // v570：三颗按钮等宽。「改 / 停用 / 删」字数不同，用 wrap_content 时三颗各自宽窄不一，
+        // 一屏里几十行的按钮位置全在跳；统一成同一宽度后右侧对齐。
+        int btnW = Ui.dp(host, 52);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                btnW, ViewGroup.LayoutParams.WRAP_CONTENT);
         blp.leftMargin = Ui.dp(host, Ui.SPACE_S);
         edit.setLayoutParams(blp);
-        toggle.setLayoutParams(blp);
-        del.setLayoutParams(blp);
+        LinearLayout.LayoutParams blp2 = new LinearLayout.LayoutParams(
+                btnW, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp2.leftMargin = Ui.dp(host, Ui.SPACE_S);
+        toggle.setLayoutParams(blp2);
+        LinearLayout.LayoutParams blp3 = new LinearLayout.LayoutParams(
+                btnW, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp3.leftMargin = Ui.dp(host, Ui.SPACE_S);
+        del.setLayoutParams(blp3);
         top.addView(ph);
         top.addView(edit);
         top.addView(toggle);
@@ -913,14 +937,33 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         tv.setText(s);
     }
 
-    /** 读实测调用流水，过滤语音相关记录，给出诊断结论。*/
-    private void fillDiagnosis(TextView tv) {
+    /**
+     * 读实测调用流水，过滤语音相关记录，给出诊断结论。
+     *
+     * <p>v570：流水在 Provider 里最多 1MB，而这段以前挂在 render() 里同步跑 ——
+     * 每点一次「停用 / 改 / 删」重画一次页面，就在主线程解析一遍全量日志。
+     * 现在走 {@link CallLogCache}：2 秒内复用缓存，过期则后台读、回主线程回填。</p>
+     */
+    private void fillDiagnosis(final TextView tv) {
+        String hit = CallLogCache.peek();
+        if (hit != null) {
+            fillDiagnosis(tv, hit);
+            return;
+        }
+        tv.setText("正在读调用流水…");
+        CallLogCache.load(this, raw -> {
+            if (host.isFinishing() || host.isDestroyed() || mDiagText != tv) return;
+            fillDiagnosis(tv, raw);
+        });
+    }
+
+    /** 拿到流水原文后真正算结论（纯拼接，不碰 IO）。*/
+    private void fillDiagnosis(TextView tv, String rawLog) {
         StringBuilder sb = new StringBuilder();
         int asr = 0, voice = 0, ok = 0, noHa = 0, failed = 0, fuzzy = 0;
         String lastHit = "", lastHitAt = "";
         try {
-            String raw = ConfigChannel.readCallLog(this);
-            JSONArray arr = new JSONArray(TextUtils.isEmpty(raw) ? "[]" : raw);
+            JSONArray arr = new JSONArray(TextUtils.isEmpty(rawLog) ? "[]" : rawLog);
 
             int shown = 0;
             for (int i = 0; i < arr.length(); i++) {

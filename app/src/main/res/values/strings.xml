@@ -489,4 +489,8 @@
     <string name="batch_selected">已选 %1$d 台</string>
     <string name="batch_selected_visible">已选 %1$d 台（当前可见 %2$d 台）</string>
     <string name="unit_convert">换算 米家 = HA ÷%1$s</string>
+
+    <!-- v570：HA 映射批量复制的共用文案（编辑页与 HA 总览页原来各写一套） -->
+    <string name="dlg_copy_hama_title">复制 HA 映射到同型号设备</string>
+    <string name="action_copy">复制</string>
 </resources>
