@@ -267,6 +267,38 @@ public final class Consts {
         return key;
     }
 
+    /**
+     * v581：{@code "1:2"} → {@code [1, 2]}，按 key 串缓存解析结果。
+     *
+     * <p>HA 回写（applyRemote）和卡片属性读（GET_ONE）都要把键拆回 siid/piid，旧实现每次
+     * {@code split(":")} 加两次 {@code parseInt}，一轮轮询十几项、一次卡片刷新几十条属性，
+     * 全是同一个键的重复解析。键串本身由 {@link #propKey} 复用，这里按串缓存就够了。
+     *
+     * @return 解析结果数组（共享实例，调用方不得改写）；格式不对返回 null
+     */
+    public static int[] parseKey(String key) {
+        if (key == null || key.isEmpty()) return null;
+        int[] hit = KEY_PARSE_CACHE.get(key);
+        if (hit != null) return hit;
+        int colon = key.indexOf(KEY_SEPARATOR);
+        if (colon <= 0 || colon >= key.length() - 1) return null;
+        int siid;
+        int piid;
+        try {
+            siid = Integer.parseInt(key.substring(0, colon));
+            piid = Integer.parseInt(key.substring(colon + 1));
+        } catch (Throwable t) {
+            return null;
+        }
+        int[] parsed = new int[]{siid, piid};
+        if (KEY_PARSE_CACHE.size() > 512) KEY_PARSE_CACHE.clear();   // 键空间有限，超了就重来
+        KEY_PARSE_CACHE.put(key, parsed);
+        return parsed;
+    }
+
+    private static final java.util.Map<String, int[]> KEY_PARSE_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<String, int[]>();
+
     public static String actionKey(int siid, int aiid) {
         return siid + ACTION_SEPARATOR + aiid;
     }

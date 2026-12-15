@@ -1000,20 +1000,11 @@ public final class HaBridge {
     private static java.util.Map<String, JSONObject> fetchFocus(java.util.Set<String> entities) throws Exception {
         java.util.Map<String, JSONObject> byId = new java.util.HashMap<String, JSONObject>();
         for (String eid : entities) {
-            HttpURLConnection c = null;
             try {
-                c = open("GET", "/api/states/" + eid, null);
-                int code = c.getResponseCode();
-                if (code != 200) {
-                    // 实体被改名/删掉是常见情况：记一次就够，别让整轮轮询失败
-                    if (c.getErrorStream() != null) readAll(c.getErrorStream());
-                    Log.w(TAG + " GET /api/states/" + eid + " -> " + code);
-                    continue;
-                }
-                byId.put(eid, new JSONObject(readAll(c.getInputStream())));
-            } finally {
-                // 读干净后不 disconnect，让连接回到池子里复用（断开才是真的每次重建 TCP）
-                if (c != null && byId.get(eid) == null) HaHttp.close(c);
+                // v581：单个实体取不到（改名/删掉）只记一次日志，别让整轮轮询失败
+                byId.put(eid, new JSONObject(getBody(sBaseUrl, sToken, "/api/states/" + eid)));
+            } catch (Throwable t) {
+                Log.w(TAG + " GET /api/states/" + eid + " 失败：" + brief(t));
             }
         }
         return byId;
@@ -1021,29 +1012,15 @@ public final class HaBridge {
 
     /** 全量兜底：映射引用到的实体多到逐个取不划算时用。*/
     private static java.util.Map<String, JSONObject> fetchAll() throws Exception {
-        HttpURLConnection c = open("GET", "/api/states", null);
-        boolean byIdOk = false;
-        try {
-            int code = c.getResponseCode();
-            if (code != 200) throw new java.io.IOException("HTTP " + code);
-            JSONArray states = new JSONArray(readAll(c.getInputStream()));
-            java.util.Map<String, JSONObject> byId = new java.util.HashMap<String, JSONObject>();
-            for (int i = 0; i < states.length(); i++) {
-                JSONObject one = states.optJSONObject(i);
-                if (one == null) continue;
-                String eid = one.optString("entity_id", "");
-                if (!eid.isEmpty()) byId.put(eid, one);
-            }
-            byIdOk = true;
-            return byId;
-        } finally {
-            // v580：全量拉取每 1.5 秒一次，成功就还回连接池，省掉每轮的 TCP/TLS 握手
-            if (byIdOk) {
-                HaHttp.keepAlive(c);
-            } else {
-                HaHttp.close(c);
-            }
+        JSONArray states = new JSONArray(getBody(sBaseUrl, sToken, "/api/states"));
+        java.util.Map<String, JSONObject> byId = new java.util.HashMap<String, JSONObject>();
+        for (int i = 0; i < states.length(); i++) {
+            JSONObject one = states.optJSONObject(i);
+            if (one == null) continue;
+            String eid = one.optString("entity_id", "");
+            if (!eid.isEmpty()) byId.put(eid, one);
         }
+        return byId;
     }
 
     /**
@@ -1604,25 +1581,14 @@ public final class HaBridge {
         }
 
         String statesJson;
-        HttpURLConnection conn = null;
         try {
-            conn = HaHttp.open(base, tok, "GET", "/api/states", null,
-                    HaHttp.TEST_TIMEOUT_MS, HaHttp.TEST_TIMEOUT_MS);
-            int code = conn.getResponseCode();
-            if (code == 401 || code == 403) {
-                out.add("✗ 令牌无效（HTTP " + code + "）");
-                return out;
-            }
-            if (code != 200) {
-                out.add("✗ 拉实体清单失败：HTTP " + code);
-                return out;
-            }
-            statesJson = readAll(conn.getInputStream());
+            statesJson = getBody(base, tok, "/api/states");
         } catch (Throwable t) {
-            out.add("✗ 连不上：" + brief(t));
+            int code = httpCode(t);
+            if (code == 401 || code == 403) out.add("✗ 令牌无效（HTTP " + code + "）");
+            else if (code > 0) out.add("✗ 拉实体清单失败：HTTP " + code);
+            else out.add("✗ 连不上：" + brief(t));
             return out;
-        } finally {
-            close(conn);
         }
 
         boolean needService = false;
@@ -1631,21 +1597,13 @@ public final class HaBridge {
         }
         String servicesJson = "";
         if (needService) {
-            conn = null;
             try {
-                conn = HaHttp.open(base, tok, "GET", "/api/services", null,
-                        HaHttp.TEST_TIMEOUT_MS, HaHttp.TEST_TIMEOUT_MS);
-                int code = conn.getResponseCode();
-                if (code != 200) {
-                    out.add("✗ 读服务列表失败：HTTP " + code);
-                    return out;
-                }
-                servicesJson = readAll(conn.getInputStream());
+                servicesJson = getBody(base, tok, "/api/services");
             } catch (Throwable t) {
-                out.add("✗ 读服务列表异常：" + brief(t));
+                int code = httpCode(t);
+                if (code > 0) out.add("✗ 读服务列表失败：HTTP " + code);
+                else out.add("✗ 读服务列表异常：" + brief(t));
                 return out;
-            } finally {
-                close(conn);
             }
         }
 
@@ -1809,23 +1767,16 @@ public final class HaBridge {
         StringBuilder sb = new StringBuilder();
         JSONObject stateObj = null;   // v537：属性核对要用，作用域提到方法级
         // ① 实体在不在
-        HttpURLConnection conn = null;
         try {
-            conn = HaHttp.open(base, tok, "GET", "/api/states/" + plan.entity, null,
-                    HaHttp.TEST_TIMEOUT_MS, HaHttp.TEST_TIMEOUT_MS);
-            int code = conn.getResponseCode();
-            if (code == 404) {
-                return "✗ 实体 " + plan.entity + " 在 HA 里找不到（改名或已删除）。";
-            }
-            if (code == 401 || code == 403) return "✗ 令牌无效（HTTP " + code + "）。";
-            if (code != 200) return "✗ 读取实体失败：HTTP " + code + "。";
-            stateObj = new JSONObject(readAll(conn.getInputStream()));
-            sb.append("✓ 实体在，当前 state=").append(stateObj.optString("state", "?"));
+            stateObj = new JSONObject(getBody(base, tok, "/api/states/" + plan.entity));
         } catch (Throwable t) {
+            int code = httpCode(t);
+            if (code == 404) return "✗ 实体 " + plan.entity + " 在 HA 里找不到（改名或已删除）。";
+            if (code == 401 || code == 403) return "✗ 令牌无效（HTTP " + code + "）。";
+            if (code > 0) return "✗ 读取实体失败：HTTP " + code + "。";
             return "✗ 连不上：" + brief(t);
-        } finally {
-            close(conn);
         }
+        sb.append("✓ 实体在，当前 state=").append(stateObj.optString("state", "?"));
 
         // v537：attr 写了实体上不存在的属性时，运行期读到 null（面板动、HA 不动）
         if (plan.checksAttr()) {
@@ -1844,21 +1795,16 @@ public final class HaBridge {
         }
 
         // ② 服务名在不在
-        conn = null;
         try {
-            conn = HaHttp.open(base, tok, "GET", "/api/services", null,
-                    HaHttp.TEST_TIMEOUT_MS, HaHttp.TEST_TIMEOUT_MS);
-            int code = conn.getResponseCode();
-            if (code != 200) return sb + "；✗ 读服务列表失败：HTTP " + code + "。";
-            String body = readAll(conn.getInputStream());
+            String body = getBody(base, tok, "/api/services");
             if (!HaRuleProbe.hasService(body, plan.service)) {
                 return sb + "；✗ 服务 " + plan.service + " 不存在，检查服务名或实体域。";
             }
             sb.append("；✓ 服务 ").append(plan.service).append(" 存在");
         } catch (Throwable t) {
+            int code = httpCode(t);
+            if (code > 0) return sb + "；✗ 读服务列表失败：HTTP " + code + "。";
             return sb + "；✗ 读服务列表异常：" + brief(t);
-        } finally {
-            close(conn);
         }
         if (!plan.note.isEmpty()) sb.append("（").append(plan.note).append("）");
         return sb.toString();
@@ -2018,10 +1964,53 @@ public final class HaBridge {
         return url;
     }
 
+    /** 从 {@link #getBody} 抛出的 "HTTP 401" 里取状态码；不是这类异常返回 0。*/
+    private static int httpCode(Throwable t) {
+        String m = t == null ? null : t.getMessage();
+        if (m == null || !m.startsWith("HTTP ")) return 0;
+        try {
+            return Integer.parseInt(m.substring(5).trim());
+        } catch (Throwable ignored) {
+            return 0;
+        }
+    }
+
     /* ---------- tiny HTTP helper ---------- */
 
     private static HttpURLConnection open(String method, String path, String body) throws Exception {
         return HaHttp.open(sBaseUrl, sToken, method, path, body);
+    }
+
+    /**
+     * v581：GET 一条路径拿回响应体 —— 「打开 → 判 200 → 读干净 → 还池 / 关门」只写一遍。
+     *
+     * <p>收敛前 fetchFocus / fetchAll / loadEntities / probeRule / probeAll 各抄一份：
+     * 有的成功不还池（probe 三处仍 disconnect），有的判码漏出错流，改一处容易漏另外几处。
+     * 非 200 抛 IOException（消息里带状态码），响应体为空也照常返回。
+     */
+    private static String getBody(String base, String tok, String path) throws Exception {
+        HttpURLConnection c = null;
+        boolean done = false;
+        try {
+            c = HaHttp.open(base, tok, "GET", path, null);
+            int code = c.getResponseCode();
+            if (code != 200) {
+                InputStream es = c.getErrorStream();
+                if (es != null) readAll(es);
+                throw new java.io.IOException("HTTP " + code);
+            }
+            String body = readAll(c.getInputStream());
+            done = true;
+            return body;
+        } finally {
+            if (c != null) {
+                if (done) {
+                    HaHttp.keepAlive(c);   // v580：读干净了才还池，省掉下一轮 TCP/TLS 握手
+                } else {
+                    HaHttp.close(c);
+                }
+            }
+        }
     }
 
     private static String readAll(InputStream in) throws Exception {

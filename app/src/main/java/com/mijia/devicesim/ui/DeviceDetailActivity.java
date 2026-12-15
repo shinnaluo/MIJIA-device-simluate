@@ -159,6 +159,63 @@ public class DeviceDetailActivity extends SimActivity {
     private SimDevice statusDevice;
     private static final int DETAIL_SPEC_COUNT = 68;
     private final ExecutorService pool = Executors.newSingleThreadExecutor();
+
+    /* ---------- v581：可见期间的「状态跟随」 ---------- */
+
+    /**
+     * 详情页停留时按 2 秒读一次状态机（跨进程），值真变了才改文字。
+     *
+     * <p>原来只在 onResume 读一次快照：HA 那边把灯打开，用户盯着详情页看不到变化，
+     * 必须退出再进。这里补一个只在可见期间的轻量心跳 —— 读在后台线程，比较用 Map.equals，
+     * 没变化一个控件都不碰，所以不会引起重绘/掉帧。
+     */
+    private static final long LIVE_TICK_MS = 2000L;
+    private final android.os.Handler liveTick = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable liveTickTask = new Runnable() {
+        @Override
+        public void run() {
+            pollLiveOnce();
+            liveTick.postDelayed(this, LIVE_TICK_MS);
+        }
+    };
+    /** 渲染属性行时记下「属性 → 行」，心跳只改文字，不重建视图。*/
+    private final java.util.List<MiotSpec.Prop> statusRowProps = new java.util.ArrayList<MiotSpec.Prop>();
+    private final java.util.List<RowPropBinding> statusRowViews = new java.util.ArrayList<RowPropBinding>();
+    private Map<String, Object> lastLive;
+
+    private void pollLiveOnce() {
+        if (isFinishing() || did == null || did.trim().isEmpty()) return;
+        final String target = did;
+        try {
+            pool.execute(() -> {
+                Map<String, Object> live = null;
+                try {
+                    live = StateBridge.readDevice(this, target);
+                } catch (Throwable ignored) {
+                }
+                final Map<String, Object> snapshot = live;
+                runOnUiThread(() -> applyLive(snapshot));
+            });
+        } catch (Throwable ignored) {
+            // 线程池已关（页面正在销毁）：这一拍丢掉就行
+        }
+    }
+
+    private void applyLive(Map<String, Object> live) {
+        if (isFinishing() || isDestroyed() || live == null) return;
+        if (live.equals(lastLive)) return;      // 没变化：一个控件都不碰
+        lastLive = live;
+        if (!statusPropsExpanded) return;       // 属性区收起来时不更新（展开时会整体重建）
+        for (int i = 0; i < statusRowProps.size() && i < statusRowViews.size(); i++) {
+            MiotSpec.Prop p = statusRowProps.get(i);
+            Object v = live.get(p.key());
+            if (v == null) continue;
+            RowPropBinding row = statusRowViews.get(i);
+            String text = PropRows.display(p, v);
+            if (!text.contentEquals(row.propValue.getText())) row.propValue.setText(text);
+        }
+    }
+
     /** 「使用情况」的行：更新最后一行的分隔线要用到，异步回填日志时也得能取到那一行。*/
     private final java.util.List<RowDetailFieldBinding> usageRows = new java.util.ArrayList<>();
 
@@ -209,6 +266,15 @@ public class DeviceDetailActivity extends SimActivity {
     protected void onResume() {
         super.onResume();
         renderStatusCard();
+        lastLive = null;
+        liveTick.removeCallbacks(liveTickTask);
+        liveTick.postDelayed(liveTickTask, LIVE_TICK_MS);   // v581：可见期间跟随状态机
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        liveTick.removeCallbacks(liveTickTask);
     }
 
     @Override
@@ -426,6 +492,9 @@ public class DeviceDetailActivity extends SimActivity {
         if (!statusPropsExpanded) return;
 
         Map<String, Object> live = StateBridge.readDevice(this, statusDevice.did);
+        lastLive = live;
+        statusRowProps.clear();
+        statusRowViews.clear();
         for (MiotSpec.Prop p : statusPropList) {
             final boolean ha = statusDevice.hasHaMapping(p.key());
             final boolean readOnly = !p.writable() || ha;
@@ -447,6 +516,8 @@ public class DeviceDetailActivity extends SimActivity {
                 }
             });
             RowPropBinding row = rowRef[0];
+            statusRowProps.add(p);      // v581：心跳按这个顺序改文字
+            statusRowViews.add(row);
             String label = MiotLabels.propLabel(p);
             if (ha) label += " · " + getString(R.string.detail_prop_ha);
             else if (!p.writable()) label += " · " + getString(R.string.detail_prop_ro);

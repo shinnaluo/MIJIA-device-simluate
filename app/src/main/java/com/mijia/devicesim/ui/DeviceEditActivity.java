@@ -3349,7 +3349,13 @@ public class DeviceEditActivity extends SimActivity {
             }
         } catch (Throwable ignored) {
         }
-        if (UiBackend.save(this, cfg)) {
+        // v581：写盘挪到后台（主线程只换内存态），设备多、haMap 长时点保存不再顿一下
+        UiBackend.saveAsync(this, cfg, ok -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (!ok) {
+                Toasts.show(this, R.string.msg_save_failed);
+                return;
+            }
             // v562：编辑页选/改过的型号也算「最近用过」，否则从首页新建的同型号设备不进最近列表
             if (dev.model != null && !dev.model.trim().isEmpty()) {
                 com.mijia.devicesim.core.ModelFavStore.touchRecent(this, dev.model.trim());
@@ -3367,8 +3373,6 @@ public class DeviceEditActivity extends SimActivity {
             undo.putExtra(EXTRA_UNDO_JSON, deviceSnapshotBeforeEdit);
             setResult(RESULT_OK, undo);
             finish();
-        } else {
-            Toasts.show(this, R.string.msg_save_failed);
-        }
+        });
     }
 }

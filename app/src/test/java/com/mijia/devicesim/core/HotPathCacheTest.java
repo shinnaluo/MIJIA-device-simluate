@@ -231,4 +231,29 @@ public class HotPathCacheTest {
         assertTrue("homeId 留空的老配置对所有家庭可见", HomeScope.deviceMatchesHome(d, "homeB"));
         assertTrue("当前家庭读不到时不筛", HomeScope.deviceMatchesHome(d, "  "));
     }
+
+    // ---------- 属性键解析缓存（v581） ----------
+
+    @Test
+    public void 属性键解析复用同一份结果() {
+        int[] a = Consts.parseKey("2:1");
+        assertNotNull(a);
+        assertEquals(2, a[0]);
+        assertEquals(1, a[1]);
+        assertSame("同一条键反复解析必须复用数组，不能再 new", a, Consts.parseKey("2:1"));
+        int[] b = Consts.parseKey("18:7");
+        assertEquals(18, b[0]);
+        assertEquals(7, b[1]);
+    }
+
+    @Test
+    public void 属性键格式不合法时不缓存也不抛异常() {
+        assertNull(Consts.parseKey(null));
+        assertNull(Consts.parseKey(""));
+        assertNull("缺分隔符", Consts.parseKey("21"));
+        assertNull("分隔符在开头", Consts.parseKey(":1"));
+        assertNull("分隔符在结尾", Consts.parseKey("2:"));
+        assertNull("不是数字", Consts.parseKey("a:b"));
+        assertNull("多段", Consts.parseKey("1:2:3"));
+    }
 }

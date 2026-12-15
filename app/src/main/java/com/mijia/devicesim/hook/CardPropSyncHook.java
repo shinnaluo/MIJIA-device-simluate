@@ -10,6 +10,7 @@ import android.content.Context;
 import com.mijia.devicesim.bridge.HaBridge;
 import com.mijia.devicesim.core.CallLog;
 import com.mijia.devicesim.core.ConfigRepository;
+import com.mijia.devicesim.core.Consts;
 import com.mijia.devicesim.core.DeviceStateStore;
 import com.mijia.devicesim.core.Devices;
 import com.mijia.devicesim.core.HookReport;
@@ -268,6 +269,12 @@ public final class CardPropSyncHook {
                 if (dev == null) return;
 
                 Object raw = param.getResult();
+                // v581：状态机没变、还是同一张属性表，就不会有需要补的值 —— 整段跳过。
+                // 首页每绑一次卡片都会进这里，一台 30 属性就是 30 次读 + 30 次比对；
+                // 没有这一步，前面所有微优化都是在给「本来就不用做的工作」提速。
+                if (raw instanceof Map && !needSweep(did, raw)) {
+                    return;
+                }
                 // 就地改原 map：notifyPropChangedListener 拿到返回值后会往这个 map 里写记录，
                 // 换成副本它的写就丢了（mPropsMap 里还是旧值）。原 map 是 synchronizedMap，可写。
                 Map<Object, Object> out;
@@ -460,6 +467,27 @@ public final class CardPropSyncHook {
         }
     }
 
+    /**
+     * v581：这台设备这张属性表要不要扫一遍。
+     *
+     * <p>判据：状态机版本号（{@code DeviceStateStore.version()}）和上次扫过时一样，且还是
+     * 同一张 map 实例 —— 那表里已有我们上次写进去的值，不用再比。版本一变（本地写 / HA 回写 /
+     * 重置）或者米家换了新 map，就重新扫，所以不会漏掉「米家把旧值写回来」的回滚场景。
+     */
+    private static final java.util.Map<String, Object[]> sSwept = new java.util.HashMap<String, Object[]>();
+
+    private static boolean needSweep(String did, Object map) {
+        long ver = DeviceStateStore.version();
+        synchronized (sSwept) {
+            Object[] hit = sSwept.get(did);
+            Object seen = hit == null ? null : ((java.lang.ref.WeakReference<?>) hit[0]).get();
+            if (hit != null && seen == map && ((Long) hit[1]) == ver) return false;
+            if (sSwept.size() > 512) sSwept.clear();   // 设备删多了不留垃圾
+            sSwept.put(did, new Object[]{new java.lang.ref.WeakReference<Object>(map), ver});
+            return true;
+        }
+    }
+
     private static Object makeEntry(Object value, long time) {
         Method f = sValueFactory;
         if (f == null) return null;
@@ -532,19 +560,18 @@ public final class CardPropSyncHook {
         return DeviceStateStore.read(ctx, dev, spec, siid, piid);
     }
 
-    /** {@code prop.<siid>.<piid>} → [siid, piid]；不是属性键返回 null。*/
+    /**
+     * {@code prop.<siid>.<piid>} → [siid, piid]；不是属性键返回 null。
+     *
+     * <p>v581：卡片每读一条属性都会进来一次，旧实现每次 substring + 两次 parseInt + 新数组。
+     * 现在按「点号转冒号」后交给 {@link Consts#parseKey} 的缓存，返回的是共享数组（只读）。
+     */
     private static int[] parsePropKey(String key) {
         if (key == null || !key.startsWith(PROP_PREFIX)) return null;
         String rest = key.substring(PROP_PREFIX.length());
         int dot = rest.indexOf('.');
         if (dot <= 0 || dot >= rest.length() - 1) return null;
-        try {
-            int siid = Integer.parseInt(rest.substring(0, dot));
-            int piid = Integer.parseInt(rest.substring(dot + 1));
-            return new int[]{siid, piid};
-        } catch (Throwable t) {
-            return null;
-        }
+        return Consts.parseKey(rest.substring(0, dot) + ':' + rest.substring(dot + 1));
     }
 
     private static boolean isOurDevice(String did) {

@@ -61,6 +61,10 @@ final class UiBackend {
     }
 
     /** 保存 = 写 Provider + 触发米家进程重载；返回 false 说明 Provider 不通。*/
+    static void saveAsync(Context ctx, SimConfig cfg, ConfigRepository.SaveCb cb) {
+        ConfigRepository.saveAsync(ctx, cfg, cb);
+    }
+
     static boolean save(Context ctx, SimConfig cfg) {
         return ConfigRepository.save(ctx, cfg);
     }
