@@ -1268,11 +1268,21 @@ public final class DeviceListHook {
      * homeId 从设备 bean 的常见字段读，读不到时用 roomId 经 HomeScope 反查；
      * 都拿不到就留空（老配置/老清单兼容，界面会把它们归到「未分组」）。
      */
+    /** v576：真设备清单采集的最小间隔。*/
+    private static final long CAPTURE_GAP_MS = 800L;
+    private static volatile long sLastCaptureAt;
+
     static void captureRealDevices(Collection<?> devices) {
         if (devices == null || devices.isEmpty()) return;
         // v353：绑定真实设备关闭时整条采集链空转（getDeviceByDid 每次调用都会进来，
         // 这是米家卡顿的最大热点）。开关关闭 = 不做任何反射/JSON/写盘。
         if (!bindingEnabled()) return;
+        // v576：开关打开时这条链仍会被首页下拉刷新、房间切换、插件页取设备连着触发，
+        // 每次都是「逐台反射读 did/model/name/homeId + 比对旧清单」。真设备清单不会
+        // 在半秒内变两次，按 800ms 节流；被跳过的那些 getter 本来也不改结果。
+        long capNow = System.currentTimeMillis();
+        if (capNow - sLastCaptureAt < CAPTURE_GAP_MS) return;
+        sLastCaptureAt = capNow;
         try {
             boolean changed = false;
             for (Object o : devices) {

@@ -141,6 +141,25 @@ public final class HaBridge {
         boolean enumRound;
         boolean modeResetFan = true;
         String modeResetFanValue = "";
+
+        /**
+         * v576：caseMap 的解析结果。
+         *
+         * <p>轮询回写和首页搜索每隔一会儿就会问一次「这条规则的互斥组有哪些实体」，
+         * 旧实现每次都把 "3=switch.a,5=switch.b" 拆两遍（先按逗号再按等号）。
+         * Rule 实例现在由 rulesOf 缓存复用，解析一次存下来即可；源串变了照样重解析。</p>
+         */
+        private transient volatile String sCaseSrc;
+        private transient volatile java.util.List<Case> sCases;
+
+        java.util.List<Case> cases() {
+            java.util.List<Case> cached = sCases;
+            if (cached != null && caseMap.equals(sCaseSrc)) return cached;
+            java.util.List<Case> parsed = java.util.Collections.unmodifiableList(casesOf(caseMap));
+            sCases = parsed;
+            sCaseSrc = caseMap;
+            return parsed;
+        }
     }
 
     /** caseMap 里的一项：米家值 → 目标实体与开关服务。*/
@@ -233,10 +252,39 @@ public final class HaBridge {
 
     /** 解析设备的 haMap；没有 haMap 时返回空列表，调用方回退到旧的单映射字段。*/
     private static java.util.List<Rule> rulesOf(SimDevice dev) {
-        java.util.List<Rule> out = new java.util.ArrayList<>();
-        if (dev == null || dev.extra == null) return out;
+        if (dev == null || dev.extra == null) return java.util.Collections.emptyList();
         String raw = dev.extra.get(K_MAP);
-        if (raw == null || raw.trim().isEmpty()) return out;
+        if (raw == null || raw.trim().isEmpty()) return java.util.Collections.emptyList();
+        // v576：轮询回写 / 首页搜索里一台设备会连着问好几次规则，旧实现每次都把整串
+        // haMap 丢给 new JSONArray + 十几个 optString 重新拼一遍 Rule 对象。
+        // 按「设备实例 + 源串」缓存解析结果：配置保存会重建 SimDevice，缓存随对象回收，
+        // 编辑期同一实例里改了 haMap 源串也会因串不等而立即重解析。
+        RulesCache cached = sRulesCache.get(dev);
+        if (cached != null && raw.equals(cached.raw)) return cached.rules;
+        java.util.List<Rule> rules = parseRules(raw);
+        sRulesCache.put(dev, new RulesCache(raw, rules));
+        return rules;
+    }
+
+    private static final class RulesCache {
+        final String raw;
+        final java.util.List<Rule> rules;
+
+        RulesCache(String raw, java.util.List<Rule> rules) {
+            this.raw = raw;
+            this.rules = rules;
+        }
+    }
+
+    /**
+     * 解析结果缓存。设备对象重建后键自然消失（弱引用），模块界面改映射时不会读到旧规则：
+     * 源串一变就重解析，命中条件比「按时间过期」严格。
+     */
+    private static final java.util.Map<SimDevice, RulesCache> sRulesCache =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<SimDevice, RulesCache>());
+
+    private static java.util.List<Rule> parseRules(String raw) {
+        java.util.List<Rule> out = new java.util.ArrayList<>();
         try {
             JSONArray arr = new JSONArray(raw);
             for (int i = 0; i < arr.length(); i++) {
@@ -268,7 +316,10 @@ public final class HaBridge {
         } catch (Throwable t) {
             Log.w(TAG + " haMap 解析失败: " + brief(t));
         }
-        return out;
+        // 缓存里存的是同一份实例，返回只读视图：调用点全是遍历，
+        // 万一以后有人往里 add，也不会把缓存改坏。
+        return out.isEmpty() ? java.util.Collections.<Rule>emptyList()
+                : java.util.Collections.unmodifiableList(out);
     }
 
     /**
@@ -283,7 +334,7 @@ public final class HaBridge {
         for (Rule r : rulesOf(dev)) {
             if (!r.entity.isEmpty() && !out.contains(r.entity)) out.add(r.entity);
             if (!r.caseMap.isEmpty()) {
-                for (Case c : casesOf(r.caseMap)) {
+                for (Case c : r.cases()) {
                     if (!c.entity.isEmpty() && !out.contains(c.entity)) out.add(c.entity);
                 }
             }
@@ -785,7 +836,7 @@ public final class HaBridge {
                         // caseMap 规则：HA 侧是多实体互斥开关组，回写要遍历所有 case 实体，
                         // 找当前为 on 的那个，取其米家整数值写回状态机。
                         if (!r.caseMap.isEmpty()) {
-                            java.util.List<Case> cases = casesOf(r.caseMap);
+                            java.util.List<Case> cases = r.cases();
                             Object miVal = null;
                             JSONObject hitState = null;
                             for (Case c : cases) {
@@ -890,7 +941,7 @@ public final class HaBridge {
                 if (!r.read || !r.actionService.isEmpty()) continue;   // 纯动作规则不读状态
                 if (r.entity != null && !r.entity.isEmpty()) out.add(r.entity);
                 if (!r.caseMap.isEmpty()) {
-                    for (Case c : casesOf(r.caseMap)) {
+                    for (Case c : r.cases()) {
                         if (c.entity != null && !c.entity.isEmpty()) out.add(c.entity);
                     }
                 }
