@@ -601,9 +601,9 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         if (matched == 0) {
             count.setText(q.isEmpty() ? "表里还没有口令" : "没有匹配的口令");
         } else if (matched > shown) {
-            count.setText("共 " + matched + " 条，先列前 " + shown + " 条；输入关键词缩小范围");
+            count.setText(getString(R.string.msg_voice_count_more, matched, shown));
         } else {
-            count.setText("共 " + matched + " 条");
+            count.setText(getString(R.string.msg_voice_count, matched));
         }
     }
 

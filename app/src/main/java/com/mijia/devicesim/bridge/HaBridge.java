@@ -271,6 +271,31 @@ public final class HaBridge {
         return out;
     }
 
+    /**
+     * v560：这台设备在 HA 侧关联到的实体 id（含 caseMap 里的互斥实体），给首页搜索用。
+     *
+     * <p>以前搜「客厅灯」只能搜到米家自己的名字，用户想按 HA 实体找设备（比如
+     * {@code light.ke_ting_zhu_deng}）就只能一台台点开看。</p>
+     */
+    public static java.util.List<String> mappedEntities(SimDevice dev) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (dev == null || dev.extra == null) return out;
+        for (Rule r : rulesOf(dev)) {
+            if (!r.entity.isEmpty() && !out.contains(r.entity)) out.add(r.entity);
+            if (!r.caseMap.isEmpty()) {
+                for (Case c : casesOf(r.caseMap)) {
+                    if (!c.entity.isEmpty() && !out.contains(c.entity)) out.add(c.entity);
+                }
+            }
+        }
+        // 老配置的单映射字段也一起算进来，不然只有 haEntityId 的设备搜不到
+        String single = dev.extra.get("haEntityId");
+        if (single != null && !single.trim().isEmpty() && !out.contains(single.trim())) {
+            out.add(single.trim());
+        }
+        return out;
+    }
+
     /** 找到处理该属性键的规则；没有精确匹配就找默认规则（prop 为空或 "*"）。*/
     private static Rule ruleFor(SimDevice dev, String propKey) {
         java.util.List<Rule> rules = rulesOf(dev);
@@ -341,8 +366,15 @@ public final class HaBridge {
     private static volatile String sBaseUrl;
     private static volatile String sToken;
     private static volatile long sPollMs = 1500L;
-    /** 引用实体不超过这个数就逐个取，超过退回全量拉取。*/
-    private static final int FOCUS_MAX_ENTITIES = 40;
+    /**
+     * 引用实体不超过这个数就逐个取，超过退回一次全量拉取。
+     *
+     * <p>v560：v559 定的 40 太松——40 个实体意味着每 1.5 秒 40 个 GET，
+     * 最坏约 26 请求/秒，HA 的 access log 直接被刷爆（HA 自己还要落盘 recorder）。
+     * 降到 10：10 个实体时逐取仍在 7 请求/秒上下，比整份 states（几百个实体、几百 KB）
+     * 省得多；再往上就一次全量更划算。</p>
+     */
+    private static final int FOCUS_MAX_ENTITIES = 10;
     /** 上一轮没有任何设备在读 HA（空轮）：把间隔拉到 IDLE_GAP_MS，别再空打。*/
     private static volatile boolean sPollIdle;
     private static final long IDLE_GAP_MS = 60000L;

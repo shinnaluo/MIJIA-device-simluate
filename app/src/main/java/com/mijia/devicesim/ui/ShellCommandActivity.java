@@ -277,15 +277,13 @@ public class ShellCommandActivity extends CommandPage {
                 }
             }
             if (spec != null) {
-                b.tvHint.setText("共 " + fns.size() + " 个功能，选中会自动带出 key 与值格式。");
+                b.tvHint.setText(getString(R.string.msg_fn_count, fns.size()));
             } else if (!d.model.isEmpty() && fetching.contains(d.model)) {
-                b.tvHint.setText("本地没有 " + d.model + " 的 spec，正在在线获取"
-                        + "（要拉全量清单约 7MB，稍等）…");
+                b.tvHint.setText(getString(R.string.msg_spec_fetching, d.model));
             } else if (!d.model.isEmpty() && failed.contains(d.model)) {
-                b.tvHint.setText("取不到 " + d.model + " 的 spec（详见上方提示），功能列表为空；"
-                        + "可回「模拟设备」页重新导入该型号。");
+                b.tvHint.setText(getString(R.string.msg_spec_failed_hint, d.model));
             } else {
-                b.tvHint.setText("该型号没有可用 spec（尝试在线取）：功能列表为空，可回「模拟设备」页重新导入。");
+                b.tvHint.setText(R.string.msg_spec_empty_hint);
             }
             refreshKeysAdapter();
             if (!fns.isEmpty()) {
@@ -319,8 +317,7 @@ public class ShellCommandActivity extends CommandPage {
             if (isFinishing() || isDestroyed()) return;
             if (!ok) {
                 failed.add(d.model);
-                b.tvHint.setText("取 " + d.model + " 的 spec 失败：" + payload
-                        + "。功能列表为空，可回设备库手动导入。");
+                b.tvHint.setText(getString(R.string.msg_spec_fetch_error, d.model, payload));
                 return;
             }
             SpecRepository.invalidate(model);

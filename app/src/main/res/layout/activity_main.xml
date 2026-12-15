@@ -13,6 +13,7 @@
   切页只切可见性，懒加载一次后常驻，不再跨 Activity 跳转。
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
@@ -83,7 +84,7 @@
                 android:background="@drawable/bg_pill_ripple"
                 android:clickable="true"
                 android:drawablePadding="1dp"
-                android:drawableEnd="@drawable/ic_sort_idle"
+                app:drawableEndCompat="@drawable/ic_sort_idle"
                 android:focusable="true"
                 android:gravity="center"
                 android:text="@string/sort_name"
@@ -98,7 +99,7 @@
                 android:background="@drawable/bg_pill_ripple"
                 android:clickable="true"
                 android:drawablePadding="1dp"
-                android:drawableEnd="@drawable/ic_sort_idle"
+                app:drawableEndCompat="@drawable/ic_sort_idle"
                 android:focusable="true"
                 android:gravity="center"
                 android:text="@string/sort_time"

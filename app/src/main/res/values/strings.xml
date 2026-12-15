@@ -325,7 +325,7 @@
     <string name="action_reset_short">重置状态</string>
 
     <!-- v559：布局里剩下的 hint 与一句说明也收进资源（原先 5 个 hint + 1 句 text 写死在 XML） -->
-    <string name="hint_search_devices">搜设备名 / 房间 / 型号 / DID</string>
+    <string name="hint_search_devices">搜设备名 / 房间 / 型号 / DID / HA 实体 / 别名</string>
     <string name="hint_shell_did">DID（跟着上面选设备自动填）</string>
     <string name="hint_shell_key">KEY（跟着上面选功能自动填）</string>
     <string name="hint_shell_value">功能值（toggle/reset 不用填）</string>
@@ -376,4 +376,27 @@
     <string name="batch_model_note">型号决定这台设备的属性表（spec）和能在详情页控制什么。改完请到详情页确认功能清单；映射到 HA 的实体名可能对不上新型号，需要重新映射。可撤销。</string>
     <string name="msg_model_empty">型号不能为空</string>
     <string name="msg_inject_off_hint">总开关「向米家注入模拟设备」关着，先打开它这台才会出现在米家</string>
+    <string name="scope_all">全部</string>
+    <string name="scope_fav">收藏</string>
+    <string name="scope_recent">最近</string>
+    <string name="scope_fav_title">收藏 %1$d</string>
+    <string name="scope_recent_title">最近 %1$d</string>
+    <string name="msg_scope_fav_empty">还没收藏型号。长按列表里的型号，选「收藏」就能固定在这里。</string>
+    <string name="msg_scope_recent_empty">还没有用过的型号。打开型号详情或按型号建过设备，就会留在这里。</string>
+    <string name="action_fav_add">收藏该型号</string>
+    <string name="action_fav_remove">取消收藏</string>
+    <string name="action_clear_recent">清空「最近」</string>
+    <string name="msg_recent_cleared">已清空最近使用</string>
+    <string name="msg_recent_clear_confirm">清空 %1$d 条最近使用记录？收藏不受影响。</string>
+    <string name="msg_fn_count">共 %1$d 个功能，选中会自动带出 key 与值格式。</string>
+    <string name="msg_spec_fetching">本地没有 %1$s 的 spec，正在在线获取（要拉全量清单约 7MB，稍等）…</string>
+    <string name="msg_spec_failed_hint">取不到 %1$s 的 spec（详见上方提示），功能列表为空；可回「模拟设备」页重新导入该型号。</string>
+    <string name="msg_spec_empty_hint">该型号没有可用 spec（尝试在线取）：功能列表为空，可回「模拟设备」页重新导入。</string>
+    <string name="msg_spec_fetch_error">取 %1$s 的 spec 失败：%2$s。功能列表为空，可回设备库手动导入。</string>
+    <string name="msg_ir_caps_got">抓码通道：已收到 %1$d 段。列表最多保留 %2$d 段，新的挤掉最旧的。</string>
+    <string name="msg_voice_count_more">共 %1$d 条，先列前 %2$d 条；输入关键词缩小范围</string>
+    <string name="msg_voice_count">共 %1$d 条</string>
+    <string name="msg_spec_fetching_model">正在从 miot-spec.org 取 %1$s …</string>
+    <string name="msg_spec_imported">已导入 spec：%1$s</string>
+    <string name="action_clear">清空</string>
 </resources>

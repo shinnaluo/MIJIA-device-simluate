@@ -31,6 +31,9 @@
         android:checkable="true"
         android:title="@string/action_check_on_start" />
     <item
+        android:id="@+id/action_clear_recent"
+        android:title="@string/action_clear_recent" />
+    <item
         android:id="@+id/action_restore_builtin"
         android:title="@string/action_restore_builtin" />
 </menu>

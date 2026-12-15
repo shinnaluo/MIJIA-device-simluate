@@ -73,6 +73,8 @@ public final class DeviceCatalog {
      */
     private static final String DETAILS_DIR = "catalog/details/";
     private static final int DETAIL_SHARDS = 16;
+    /** v560：同步快照也按型号分片，放的目录（旧的单文件 details-synced.bin 只用于兼容读取）。*/
+    private static final String DETAILS_CACHE_DIR = "details-synced";
     private static final String DETAILS_CACHE = "details-synced.bin";
 
     /** 型号前缀 → 中文厂牌；认不得就用前缀本身（与 gen_catalog.mjs 保持一致）。*/
@@ -331,6 +333,7 @@ public final class DeviceCatalog {
     public static DeviceCatalog reloadBuiltin(Context ctx) throws Exception {
         cacheFile(ctx).delete();
         detailsCacheFile(ctx).delete();
+        deleteDir(syncedDir(ctx));
         DeviceCatalog c = parseAsset(ctx);
         invalidateDetailCache();
         synchronized (DeviceCatalog.class) {
@@ -351,6 +354,30 @@ public final class DeviceCatalog {
 
     private static File detailsCacheFile(Context ctx) {
         return new File(ctx.getFilesDir(), DETAILS_CACHE);
+    }
+
+    /** v560：同步快照的分片目录（与内置资产同一套哈希）。*/
+    private static File syncedDir(Context ctx) {
+        return new File(ctx.getFilesDir(), DETAILS_CACHE_DIR);
+    }
+
+    /** 某个型号在同步快照里的分片文件。*/
+    private static File syncedShardFile(Context ctx, String model) {
+        return new File(syncedDir(ctx), detailShard(model));
+    }
+
+    private static void deleteDir(File dir) {
+        if (dir == null || !dir.isDirectory()) return;
+        File[] kids = dir.listFiles();
+        if (kids != null) for (File k : kids) k.delete();
+        dir.delete();
+    }
+
+    /** 同步快照是否已经是分片形态（老版本留下的是单份 details-synced.bin）。*/
+    public static boolean hasSyncedDetails(Context ctx) {
+        File dir = syncedDir(ctx);
+        File[] kids = dir.listFiles();
+        return kids != null && kids.length > 0;
     }
 
     private static DeviceCatalog tryCache(Context ctx) {
@@ -478,17 +505,23 @@ public final class DeviceCatalog {
         }
         Map<Integer, String> subs = readSubs(ctx);
         MijiaParsed parsed;
-        File detailTmp = new File(ctx.getFilesDir(), DETAILS_CACHE + ".tmp");
+        File detailTmp = new File(ctx.getFilesDir(), DETAILS_CACHE + ".raw.tmp");
         try {
+            // v560：解析阶段先写「未压缩 JSONL」的临时文件，解析完再按型号哈希切成 16 片。
+            // 以前是一边解析一边压成单份 gzip，好处是只写一遍，坏处是查一个型号得整份解到
+            // 那行为止（17MB）；现在多写一遍临时文件（十几 MB、几百毫秒、用完就删），
+            // 换查询时只解 1/16。
             try (InputStream in = mijia.getAssets().open(MIJIA_ASSET);
-                 OutputStream os = new FileOutputStream(detailTmp);
                  Writer details = new BufferedWriter(new OutputStreamWriter(
-                         new GZIPOutputStream(os), StandardCharsets.UTF_8))) {
+                         new FileOutputStream(detailTmp), StandardCharsets.UTF_8))) {
                 parsed = readMijia(in, subs, details);
             }
+            writeDetailShards(detailTmp, syncedDir(ctx));
         } catch (Exception e) {
             detailTmp.delete();     // 半截快照宁可不要，别让详情页读到残行
             throw e;
+        } finally {
+            detailTmp.delete();
         }
         long ts = parsed.ts > 0 ? parsed.ts : System.currentTimeMillis() / 1000L;
         for (Cat c : parsed.cats) {
@@ -497,9 +530,7 @@ public final class DeviceCatalog {
         parsed.cats.sort((a, b) -> b.count - a.count);
         DeviceCatalog fresh = new DeviceCatalog(ts, parsed.cats);
         writeCache(ctx, ts, parsed.cats);
-        File detailDst = detailsCacheFile(ctx);
-        detailDst.delete();
-        if (!detailTmp.renameTo(detailDst)) detailTmp.delete();
+        detailsCacheFile(ctx).delete();   // 老的单份快照退役
         invalidateDetailCache();
         synchronized (DeviceCatalog.class) {
             sCached = fresh;
@@ -673,7 +704,9 @@ public final class DeviceCatalog {
         // 而文件是 17MB 的 gzip JSONL，一次顺序扫到型号可能几百毫秒，打开设备面板就是一顿。
         JSONObject hit = DETAIL_CACHE.get(m);
         if (hit != null) return hit;
-        JSONObject fromCache = detailFromFile(detailsCacheFile(ctx), m);
+        // v560：先看同步快照的分片（只解一片），再退回老版本留下的单份快照（全量顺序扫）
+        JSONObject fromCache = detailFromFile(syncedShardFile(ctx, m), m);
+        if (fromCache == null) fromCache = detailFromFile(detailsCacheFile(ctx), m);
         if (fromCache != null) {
             DETAIL_CACHE.put(m, fromCache);
             return fromCache;
@@ -713,6 +746,58 @@ public final class DeviceCatalog {
             return detailFromStream(in, model);
         } catch (Throwable t) {
             return null;
+        }
+    }
+
+    /**
+     * v560：把未压缩的 JSONL 快照一轮切成 16 个 gzip 分片。
+     *
+     * <p>一次顺序读、16 个输出流同时写，内存里只留一行（最长的那行也就几 KB），
+     * 不需要把 17MB 全读进内存。</p>
+     */
+    private static void writeDetailShards(File rawJsonl, File dir) throws IOException {
+        File tmpDir = new File(dir.getParentFile(), dir.getName() + ".tmp");
+        deleteDir(tmpDir);
+        if (!tmpDir.mkdirs() && !tmpDir.isDirectory()) {
+            throw new IOException("建不了详情分片目录: " + tmpDir);
+        }
+        Writer[] outs = new Writer[DETAIL_SHARDS];
+        try {
+            for (int i = 0; i < DETAIL_SHARDS; i++) {
+                outs[i] = new BufferedWriter(new OutputStreamWriter(new GZIPOutputStream(
+                        new FileOutputStream(new File(tmpDir, "s" + i + ".bin"))),
+                        StandardCharsets.UTF_8), 32 * 1024);
+            }
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(
+                    new FileInputStream(rawJsonl), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    if (line.isEmpty()) continue;
+                    String model = "";
+                    try {
+                        model = new JSONObject(line).optString("model", "");
+                    } catch (Throwable ignored) {
+                        continue;      // 坏行丢掉，别让一行毁掉整份快照
+                    }
+                    if (model.isEmpty()) continue;
+                    int idx = Integer.parseInt(detailShard(model).substring(1,
+                            detailShard(model).length() - 4));
+                    outs[idx].write(line);
+                    outs[idx].write('\n');
+                }
+            }
+        } finally {
+            for (Writer w : outs) {
+                if (w == null) continue;
+                try {
+                    w.close();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        deleteDir(dir);
+        if (!tmpDir.renameTo(dir)) {
+            throw new IOException("详情分片目录替换失败");
         }
     }
 

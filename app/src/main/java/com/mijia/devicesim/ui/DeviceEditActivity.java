@@ -3257,10 +3257,10 @@ public class DeviceEditActivity extends SimActivity {
             Toasts.show(this, R.string.msg_need_model);
             return;
         }
-        b.specSummary.setText("正在从 miot-spec.org 取 " + dev.model + " …");
+        b.specSummary.setText(getString(R.string.msg_spec_fetching_model, dev.model));
         SpecFetcher.importByModel(this, dev.model.trim(), (ok, model, payload) -> {
             if (!isFinishing() && !isDestroyed()) {
-                b.specSummary.setText(ok ? "已导入 spec：" + model + "\n" + SpecRepository.describe(this, dev.model)
+                b.specSummary.setText(ok ? getString(R.string.msg_spec_imported, model) + "\n" + SpecRepository.describe(this, dev.model)
                         : "在线导入失败：" + payload);
             }
             if (ok) reloadSpec();

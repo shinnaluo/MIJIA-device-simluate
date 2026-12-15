@@ -134,7 +134,6 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     /** 0 = 没重启过。*/
     private long restartAt;
     /** 「更新日志」独立滚动块最多展示的条数，历史再长也不把弹窗拖成一本册子。*/
-    private static final int CHANGELOG_SHOWN = 20;
     /**
      * 最近几步批量/整组操作的逆操作（v529 起是栈，最多 {@link #UNDO_DEPTH} 步）。
      *
@@ -1187,8 +1186,24 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                             "打开 Releases", "稍后", () -> openReleases(), null);
                     return;
                 }
+                // v560：GitHub 的几种拒绝各有各的处理办法，别再统一说「网络不可达」
+                if (http == 403 || http == 429) {
+                    toast("检查更新失败：GitHub 限流（未登录每小时 60 次），"
+                            + "过一会儿再试，或直接打开 Releases 页看");
+                    return;
+                }
+                if (http == 401) {
+                    toast("检查更新失败：GitHub 拒绝了请求（401），稍后重试或打开 Releases 页");
+                    return;
+                }
+                if (http >= 500) {
+                    toast("检查更新失败：GitHub 服务端异常（" + http + "），稍后再试");
+                    return;
+                }
                 if (text.isEmpty() || text.startsWith("{\"error\"")) {
-                    toast("检查更新失败：" + (text.isEmpty() ? "空响应" : "网络不可达"));
+                    boolean net = !text.isEmpty();
+                    toast(net ? "检查更新失败：网络不可达或超时"
+                            : "检查更新失败：GitHub 返回了空内容");
                     return;
                 }
                 try {
@@ -1229,14 +1244,6 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
 
     private void openReleases() {
         openUrl(RELEASES_URL);
-    }
-
-    private void openUrl(String url) {
-        try {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-        } catch (Throwable t) {
-            toast("没有可打开链接的应用");
-        }
     }
 
     /** 详情页只认型号和名字：字段从型号库快照里现查，不依赖配置里存了什么。*/
@@ -1560,120 +1567,20 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         refreshStatusSoon();
     }
 
-    /** 使用说明 + 关于 合并成一页：上半使用说明，下半版本 / 更新日志 / 仓库入口。 */
+    /** 使用说明 + 关于：整页交给 {@link AboutSheet}，这里只留入口（v560 抽出去减主界面长度）。 */
     private void showUsageAbout() {
-        View view = LayoutInflater.from(this).inflate(R.layout.dialog_about, null, false);
-        ((TextView) view.findViewById(R.id.about_title)).setText("使用说明与关于");
-        TextView version = view.findViewById(R.id.about_version);
-        version.setText(getString(R.string.about_version_short,
-                BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE));
-        fillChangelog(view.findViewById(R.id.about_log_title), view.findViewById(R.id.about_log_body));
-        TextView url = view.findViewById(R.id.about_repo_url);
-        url.setText(Consts.REPO_URL.replaceFirst("^https?://", ""));
-        TextView upstreamUrl = view.findViewById(R.id.about_upstream_url);
-        upstreamUrl.setText(Consts.UPSTREAM_REPO_URL.replaceFirst("^https?://", ""));
-
-        LinearLayout card = (LinearLayout) ((ViewGroup) view).getChildAt(0);
-        TextView usageTitle = new TextView(this);
-        usageTitle.setText("使用说明");
-        Ui.textSize(usageTitle, 15f);
-        usageTitle.getPaint().setFakeBoldText(true);
-        usageTitle.setTextColor(ContextCompat.getColor(this, R.color.ink));
-        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tp.topMargin = Ui.dp(this, 14);
-        usageTitle.setLayoutParams(tp);
-        TextView usageBody = new TextView(this);
-        usageBody.setText(R.string.usage_text);
-        Ui.textSize(usageBody, 13f);
-        usageBody.setLineSpacing(Ui.dp(this, Ui.SPACE_S), 1.05f);
-        usageBody.setTextColor(ContextCompat.getColor(this, R.color.ink));
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bp.topMargin = Ui.dp(this, Ui.SPACE_SM);
-        usageBody.setLayoutParams(bp);
-        int at = card.indexOfChild(version) + 1;
-        card.addView(usageTitle, at);
-        card.addView(usageBody, at + 1);
-
-        NestedScrollView scroll = new NestedScrollView(this);
-        scroll.addView(view, new NestedScrollView.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        AlertDialog dlg = new AlertDialog.Builder(this).setView(scroll).create();
-        view.findViewById(R.id.about_repo_row).setOnClickListener(
-                v -> openUrl(Consts.REPO_URL, R.string.msg_repo_copied));
-        view.findViewById(R.id.about_upstream_row).setOnClickListener(
-                v -> openUrl(Consts.UPSTREAM_REPO_URL, R.string.msg_upstream_copied));
-        view.findViewById(R.id.about_close).setOnClickListener(v -> dlg.dismiss());
-        Ui.glassWindow(dlg);
-        dlg.show();
+        AboutSheet.show(this);
     }
 
-    /**
-     * 填「更新日志」独立滚动块：最多列最近 {@link #CHANGELOG_SHOWN} 条，
-     * 每条先一行「版本号 + 日期」（加粗、主题绿），下面缩进列条目。
-     * 读不到或为空时只在块内提示，不动标题，不抛给用户。
-     */
-    private void fillChangelog(TextView title, TextView body) {
-        InputStream in = null;
-        try {
-            in = getAssets().open("changelog.json");
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[4096];
-            int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            JSONArray list = new JSONArray(new String(out.toByteArray(), "UTF-8"));
-            if (list.length() == 0) {
-                title.setText(R.string.about_changelog_title);
-                body.setText(R.string.about_changelog_missing);
-                return;
-            }
-            int shown = Math.min(list.length(), CHANGELOG_SHOWN);
-            SpannableStringBuilder sb = new SpannableStringBuilder();
-            for (int i = 0; i < shown; i++) {
-                JSONObject entry = list.getJSONObject(i);
-                if (sb.length() > 0) sb.append("\n\n");
-                int headFrom = sb.length();
-                sb.append(entry.optString("label"));
-                String date = entry.optString("date");
-                if (!date.isEmpty()) sb.append("  ").append(date);
-                int accent = ContextCompat.getColor(this, R.color.accent_deep);
-                sb.setSpan(new StyleSpan(Typeface.BOLD), headFrom, sb.length(),
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                sb.setSpan(new ForegroundColorSpan(accent), headFrom, sb.length(),
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                JSONArray items = entry.optJSONArray("items");
-                for (int j = 0; items != null && j < items.length(); j++) {
-                    sb.append("\n• ").append(items.getString(j));
-                }
-            }
-            title.setText(R.string.about_changelog_title);
-            body.setText(sb);
-        } catch (Exception ex) {
-            Log.w("读取更新日志失败：" + ex);
-            title.setText(R.string.about_changelog_title);
-            body.setText(R.string.about_changelog_missing);
-        } finally {
-            try {
-                if (in != null) in.close();
-            } catch (Exception ignored) {
-            }
-        }
-    }
 
     /** 打开仓库地址（本 fork 或上游）；没有浏览器就直接复制，并给出对应提示。 */
+    /** v560：只剩一份（原来是「只打开」和「打不开就复制」两个同名重载，容易改漏）。*/
     private void openUrl(String target, int copiedMsgRes) {
-        try {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(target)));
-        } catch (Exception ex) {
-            Log.w("没有能打开仓库地址的应用，改为复制：" + ex);
-            copyUrl(target, copiedMsgRes);
-        }
+        AboutSheet.openUrl(this, target, copiedMsgRes);
     }
 
-    private void copyUrl(String target, int copiedMsgRes) {
-        UiKit.copy(this, target, "没有可复制的链接", "GitHub", getString(copiedMsgRes));
+    private void openUrl(String target) {
+        openUrl(target, 0);
     }
 
     /**
@@ -2262,7 +2169,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 .setTitle("重命名「" + roomLabel(homeId, room) + "」（" + cnt + " 台）")
                 .setMessage("改成已有房间名即可合并两组，例如把「卧室」改成「主卧」。")
                 .setView(input)
-                .setPositiveButton("确定", (dlg, w) -> {
+                .setPositiveButton(R.string.action_save, (dlg, w) -> {
                     String to = input.getText().toString().trim();
                     if (to.isEmpty()) {
                         toast("房间名不能为空");
@@ -2347,7 +2254,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         new AlertDialog.Builder(this)
                 .setTitle("批量改房间（" + list.size() + " 台）")
                 .setView(input)
-                .setPositiveButton("确定", (dlg, w) -> {
+                .setPositiveButton(R.string.action_save, (dlg, w) -> {
                     String room = input.getText().toString().trim();
                     if (room.isEmpty()) {
                         toast("房间名不能为空");
@@ -2395,7 +2302,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 .setTitle(getString(R.string.batch_model_title, list.size()))
                 .setMessage(getString(R.string.batch_model_note))
                 .setView(input)
-                .setPositiveButton("确定", (dlg, w) -> {
+                .setPositiveButton(R.string.action_save, (dlg, w) -> {
                     String model = input.getText().toString().trim();
                     if (model.isEmpty()) {
                         toast(getString(R.string.msg_model_empty));
@@ -2842,9 +2749,12 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
 
         private static final int TYPE_HEADER = 1;
         private final List<Row> rows = new ArrayList<Row>();
+        /** v560：搜索附加文本（HA 实体 id + 语音别名），按 did 索引，reload 时重建一次。*/
+        private Map<String, String> searchExtra;
 
         void reload() {
             rows.clear();
+            searchExtra = null;   // 配置可能变了，下次搜索重新摊一遍映射和别名
             if (cfg != null) {
                 if (roomView) {
                     // 房间视图：先按家庭分组、再按房间分组，和底层顺序用同一套依据
@@ -2928,7 +2838,12 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             return v == null ? "" : v;
         }
 
-        /** 搜索过滤：名称 / 房间 / 型号 / did 任一包含即算命中。 */
+        /**
+         * 搜索过滤：名称 / 房间 / 型号 / DID / HA 实体 / 语音别名，任一包含即算命中。
+         *
+         * <p>v560：补上后两列。HA 实体和语音别名都是「用户自己起过的名字」，
+         * 搜不到的时候最想按它们找。</p>
+         */
         private boolean matches(SimDevice d) {
             if (filter == null || filter.isEmpty()) return true;
             String q = filter.toLowerCase(java.util.Locale.ROOT);
@@ -2936,7 +2851,42 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             for (String f : fields) {
                 if (f != null && f.toLowerCase(java.util.Locale.ROOT).indexOf(q) >= 0) return true;
             }
-            return false;
+            String extra = searchExtras().get(d.did);
+            return extra != null && extra.indexOf(q) >= 0;
+        }
+
+        /** 摊一次「设备 did → HA 实体 + 语音别名」的小写索引；只在第一次搜索时算。 */
+        private Map<String, String> searchExtras() {
+            if (searchExtra != null) return searchExtra;
+            Map<String, String> out = new HashMap<String, String>();
+            if (cfg != null) {
+                for (SimDevice d : cfg.devices) {
+                    StringBuilder sb = new StringBuilder();
+                    for (String e : com.mijia.devicesim.bridge.HaBridge.mappedEntities(d)) {
+                        sb.append(e).append('\n');
+                    }
+                    if (sb.length() > 0) out.put(d.did, sb.toString().toLowerCase(java.util.Locale.ROOT));
+                }
+            }
+            try {
+                Map<String, List<String>> alias =
+                        com.mijia.devicesim.voice.VoiceRuleStore.aliases(MainActivity.this);
+                for (Map.Entry<String, List<String>> e : alias.entrySet()) {
+                    List<String> words = e.getValue();
+                    if (words == null || words.isEmpty()) continue;
+                    StringBuilder sb = new StringBuilder();
+                    String prev = out.get(e.getKey());
+                    if (prev != null) sb.append(prev).append('\n');
+                    for (String w : words) {
+                        if (w != null && !w.trim().isEmpty()) sb.append(w.trim()).append('\n');
+                    }
+                    out.put(e.getKey(), sb.toString().toLowerCase(java.util.Locale.ROOT));
+                }
+            } catch (Throwable ignored) {
+                // 别名读不出来不影响基础搜索
+            }
+            searchExtra = out;
+            return out;
         }
 
         @Override

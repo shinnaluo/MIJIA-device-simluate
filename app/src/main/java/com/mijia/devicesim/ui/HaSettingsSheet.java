@@ -105,6 +105,12 @@ public final class HaSettingsSheet {
         box.addView(btnTest);
         TextView testResult = hint("200=通 · 401=令牌错 · 连不上=地址/网络问题", 12f, Ui.dp(act, Ui.SPACE_S), Ui.dp(act, Ui.SPACE_S));
         box.addView(testResult);
+        // v560：明文 HTTP 说明。HA 内网地址基本都是 http://，拦不掉也不该拦，但得说清风险
+        TextView plainHint = hint("用 http:// 时地址、令牌和状态都在局域网里明文传输（含令牌）；"
+                + "建议只在内网使用，不要把 8123 端口映射到公网，外网请走 HTTPS 反向代理。",
+                12f, Ui.dp(act, Ui.SPACE_S), Ui.dp(act, Ui.SPACE_S));
+        plainHint.setTextColor(Ui.DIM_COLOR);
+        box.addView(plainHint);
         btnTest.setOnClickListener(v -> {
             btnTest.setEnabled(false);
             final String u = url.getText().toString().trim();

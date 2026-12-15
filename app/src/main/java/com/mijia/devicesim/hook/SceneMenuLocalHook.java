@@ -306,7 +306,8 @@ public final class SceneMenuLocalHook {
         new AlertDialog.Builder(ctx)
                 .setTitle("重命名自动化")
                 .setView(et)
-                .setPositiveButton("确定", new DialogInterface.OnClickListener() {
+                // 这里跑在米家进程里、用的是米家的 Context，取不到本模块的 R.string
+                .setPositiveButton("保存", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface d, int which) {
                         String name = et.getText().toString().trim();
