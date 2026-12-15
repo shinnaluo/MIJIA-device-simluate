@@ -217,4 +217,18 @@ public class HotPathCacheTest {
         assertFalse(temp.isBatteryLevel());
         assertFalse(temp.isSyncState());
     }
+
+    // ---------- 首页滑动热路径（v579） ----------
+
+    @Test
+    public void 设备归属判定容忍前后空白() {
+        com.mijia.devicesim.core.SimDevice d = new com.mijia.devicesim.core.SimDevice();
+        d.homeId = "  homeA  ";
+        assertTrue("homeId 带空白时仍应归属", HomeScope.deviceMatchesHome(d, "homeA"));
+        assertTrue("当前家庭 id 带空白时也应匹配", HomeScope.deviceMatchesHome(d, "homeA   "));
+        assertFalse("不同家庭不匹配", HomeScope.deviceMatchesHome(d, "homeB"));
+        d.homeId = "";
+        assertTrue("homeId 留空的老配置对所有家庭可见", HomeScope.deviceMatchesHome(d, "homeB"));
+        assertTrue("当前家庭读不到时不筛", HomeScope.deviceMatchesHome(d, "  "));
+    }
 }

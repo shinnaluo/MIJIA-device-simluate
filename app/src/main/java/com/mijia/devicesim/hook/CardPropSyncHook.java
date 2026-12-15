@@ -238,11 +238,10 @@ public final class CardPropSyncHook {
                 Object stored = storedValue(did, sp[0], sp[1]);
                 if (stored == null) return;
 
-                Object old = param.getResult();
-                Object oldValue = entryValue(old);
-                if (sameValue(oldValue, stored)) return;
+                Object[] info = entryInfo(param.getResult());   // 值 + 时间一次取
+                if (info != null && sameValue(info[0], stored)) return;
 
-                long time = entryTime(old);
+                long time = info == null ? 0L : ((Long) info[1]);
                 if (time <= 0) time = System.currentTimeMillis();
                 Object entry = makeEntry(stored, time);
                 if (entry != null) param.setResult(entry);
@@ -287,9 +286,9 @@ public final class CardPropSyncHook {
                         String key = p.stateKey();
                         Object stored = DeviceStateStore.read(ctx, dev, spec, p.siid, p.iid);
                         if (stored == null) continue;
-                        Object old = out.get(key);
-                        if (sameValue(entryValue(old), stored)) continue;
-                        long oldTime = entryTime(old);
+                        Object[] oldInfo = entryInfo(out.get(key));   // 值 + 时间一次取，省一遍反射
+                        if (oldInfo != null && sameValue(oldInfo[0], stored)) continue;
+                        long oldTime = oldInfo == null ? 0L : ((Long) oldInfo[1]);
                         Object entry = makeEntry(stored, oldTime > 0 ? oldTime : now);
                         if (entry != null) out.put(key, entry);
                     }
@@ -472,8 +471,40 @@ public final class CardPropSyncHook {
         }
     }
 
+    /**
+     * v579：ValueEntry 的「值 + 时间戳」按对象身份缓存。
+     *
+     * <p>首页每次刷新都会走 {@code getPropsMap}（GET_MAP）对整台设备的属性做一遍比对，
+     * 每条属性都要读一次旧 entry 的 value 和时间 —— 原实现是两次反射调用（{@code Method.invoke}），
+     * 一台 30 属性的设备就是 60 次反射，多设备滑动时全压在 UI 线程。
+     * ValueEntry 是不可变值对象（写入时换成新对象），所以按身份缓存结论不会读错；
+     * 弱引用表保证米家换下来的 entry 能正常回收。
+     */
+    private static final java.util.Map<Object, Object[]> sEntryInfo =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Object, Object[]>());
+
+    /** @return {@code [value, Long time]}；entry 为 null 时返回 null。*/
+    private static Object[] entryInfo(Object entry) {
+        if (entry == null) return null;
+        Object[] cached = sEntryInfo.get(entry);
+        if (cached != null) return cached;
+        Object[] fresh = new Object[]{entryValueRaw(entry), entryTimeRaw(entry)};
+        sEntryInfo.put(entry, fresh);
+        return fresh;
+    }
+
     private static Object entryValue(Object entry) {
-        if (entry == null || sEntryValue == null) return null;
+        Object[] info = entryInfo(entry);
+        return info == null ? null : info[0];
+    }
+
+    private static long entryTime(Object entry) {
+        Object[] info = entryInfo(entry);
+        return info == null ? 0L : ((Long) info[1]);
+    }
+
+    private static Object entryValueRaw(Object entry) {
+        if (sEntryValue == null) return null;
         try {
             return sEntryValue.invoke(entry);
         } catch (Throwable t) {
@@ -481,8 +512,8 @@ public final class CardPropSyncHook {
         }
     }
 
-    private static long entryTime(Object entry) {
-        if (entry == null || sEntryTime == null) return 0L;
+    private static long entryTimeRaw(Object entry) {
+        if (sEntryTime == null) return 0L;
         try {
             Object v = sEntryTime.invoke(entry);
             return v instanceof Number ? ((Number) v).longValue() : 0L;

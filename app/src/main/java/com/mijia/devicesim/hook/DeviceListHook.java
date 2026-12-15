@@ -1248,10 +1248,30 @@ public final class DeviceListHook {
         Set<String> out = new HashSet<>();
         if (list == null) return out;
         for (Object o : list) {
-            String did = strField(o, "did");
+            String did = didOfBean(o);
             if (did != null) out.add(did);
         }
         return out;
+    }
+
+    /**
+     * 读一个米家设备 bean 的 did，并按对象身份缓存结论。
+     *
+     * <p>v579：首页列表/房间 tab 每次重建都要对返回列表里每台设备读一次 did
+     * （{@code didsIn}、频次/房间注入的 present 集合）。这些 bean 是米家自己缓存的对象，
+     * did 一辈子不变，但每次都要一次反射 + JNI。按身份缓存之后，滑动时同一批卡片
+     * 只在新 bean 第一次出现时读一次；用弱引用表，bean 被米家回收后条目自动消失。
+     */
+    private static final java.util.Map<Object, String> sDidOfBean =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Object, String>());
+
+    static String didOfBean(Object bean) {
+        if (bean == null) return null;
+        String cached = sDidOfBean.get(bean);
+        if (cached != null) return cached;
+        String did = strField(bean, "did");
+        if (did != null && !did.isEmpty()) sDidOfBean.put(bean, did);
+        return did;
     }
 
     /* ---------- 真实设备清单推送（米家写、模块界面读，供「真设备转发映射」选择） ---------- */
