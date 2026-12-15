@@ -194,6 +194,23 @@ public class HealthActivity extends SimActivity {
         driftBox = card();
         root.addView(driftBox);
 
+        // v561：四套诊断入口（本页 / HA 映射总览 / 实时调试 / HA 连接设置里的健康行）以前互不相认，
+        // 排障时只能靠记菜单顺序找。这里一句话说清分工，再给一条直达总览的入口。
+        LinearLayout footer = card();
+        footer.setPadding(0, Ui.dp(this, Ui.SPACE_SM), 0, 0);
+        TextView role = text("这一页查的是「模块整体还健康吗」：Hook 是否命中、HA 连得上吗、"
+                + "root 可用吗、实时状态跟配置有没有漂移。想看哪台设备漏绑 HA 实体，去「HA 映射总览」；"
+                + "想看每条控制调用的流水，去「实时调试」；诊断包在本页导出。", 12, false, C_SUB);
+        role.setLineSpacing(0, 1.15f);
+        footer.addView(role);
+        Button toOverview = button("打开 HA 映射总览");
+        toOverview.setOnClickListener(v -> startActivity(new Intent(this, HaOverviewActivity.class)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = Ui.dp(this, Ui.SPACE_SM);
+        footer.addView(toOverview, lp);
+        root.addView(footer);
+
         startCheck();
     }
 
@@ -347,7 +364,7 @@ public class HealthActivity extends SimActivity {
                         if (d.did != null) dids.add(d.did);
                     }
                     int n = VoiceRuleStore.cleanDead(this, dids, false);
-                    toast(n > 0 ? "已清理 " + n + " 条，重新体检中" : "没有可清理的口令");
+                    Toasts.show(this, n > 0 ? "已清理 " + n + " 条，重新体检中" : "没有可清理的口令");
                     if (n > 0) startCheck();
                 }, null);
     }
@@ -363,7 +380,7 @@ public class HealthActivity extends SimActivity {
                         ConfigRepository.save(this, cfg);
                         ConfigChannel.notifyConfigChanged(this);
                     }
-                    toast(n > 0 ? "已清理 " + n + " 条，重新体检中" : "没有可清理的映射");
+                    Toasts.show(this, n > 0 ? "已清理 " + n + " 条，重新体检中" : "没有可清理的映射");
                     if (n > 0) startCheck();
                 }, null);
     }
@@ -419,7 +436,7 @@ public class HealthActivity extends SimActivity {
             if (driftChecks.get(i).isChecked()) picked.add(result.drifts.get(i));
         }
         if (picked.isEmpty()) {
-            toast("还没勾选设备");
+            Toasts.show(this, "还没勾选设备");
             return;
         }
         StringBuilder sb = new StringBuilder();
@@ -432,7 +449,7 @@ public class HealthActivity extends SimActivity {
     /** v545：确认后执行 did 迁移并重体检（从对话框回调里搬出来）。*/
     private void applyDriftsConfirmed(List<HealthCheck.Drift> picked) {
         int n = HealthCheck.applyDrifts(this, cfg, picked);
-        toast("已迁移 " + n + " 台，重新体检中");
+        Toasts.show(this, "已迁移 " + n + " 台，重新体检中");
         startCheck();
     }
 
@@ -441,7 +458,7 @@ public class HealthActivity extends SimActivity {
     /** 点击「导出诊断包」：记录 t0 / t1，能直存就直存，否则走 SAF 选择器。*/
     private void onExportClick() {
         if (exporting.get()) {
-            toast("正在生成诊断包，请稍候…");
+            Toasts.show(this, "正在生成诊断包，请稍候…");
             return;
         }
         tClick = System.currentTimeMillis();
@@ -557,7 +574,7 @@ public class HealthActivity extends SimActivity {
     /** 6.2 导出全链路后台化：拼装 + 双写（临时文件 → 目标 Uri）都在后台线程。*/
     private void writeDump(final Uri uri, final boolean redact, final long t2, final boolean viaSaf) {
         if (!exporting.compareAndSet(false, true)) {
-            toast("正在生成诊断包，请稍候…");
+            Toasts.show(this, "正在生成诊断包，请稍候…");
             return;
         }
         setExportUi(true);
@@ -591,7 +608,7 @@ public class HealthActivity extends SimActivity {
                     if (done) {
                         offerOpenOrShare(uri);
                     } else {
-                        toast("导出失败");
+                        Toasts.show(this, "导出失败");
                     }
                 });
             }
@@ -645,7 +662,7 @@ public class HealthActivity extends SimActivity {
                         it.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                         startActivity(it);
                     } catch (Throwable t) {
-                        toast("没有可用的查看器");
+                        Toasts.show(this, "没有可用的查看器");
                     }
                 })
                 .setNegativeButton("分享", (d, w) -> {
@@ -656,7 +673,7 @@ public class HealthActivity extends SimActivity {
                         it.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                         startActivity(Intent.createChooser(it, "分享诊断包"));
                     } catch (Throwable t) {
-                        toast("分享失败");
+                        Toasts.show(this, "分享失败");
                     }
                 })
                 .setNeutralButton("完成", null)
@@ -682,9 +699,9 @@ public class HealthActivity extends SimActivity {
                     .putString(KEY_DIR_NAME, name)
                     .apply();
             updateDirLabel();
-            toast("导出目录已设为：" + name);
+            Toasts.show(this, "导出目录已设为：" + name);
         } catch (Throwable t) {
-            toast("目录授权失败：" + t);
+            Toasts.show(this, "目录授权失败：" + t);
         }
     }
 
@@ -692,7 +709,7 @@ public class HealthActivity extends SimActivity {
         getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .remove(KEY_DIR_URI).remove(KEY_DIR_NAME).apply();
         updateDirLabel();
-        toast("已恢复默认下载目录");
+        Toasts.show(this, "已恢复默认下载目录");
     }
 
     private void updateDirLabel() {
@@ -735,7 +752,4 @@ public class HealthActivity extends SimActivity {
     }
 
 
-    private void toast(String s) {
-        Toasts.show(this, s);
-    }
 }

@@ -227,7 +227,8 @@
     <string name="action_update_catalog">从仓库更新型号库</string>
     <string name="action_catalog_source">型号库更新源</string>
     <string name="action_check_on_start">启动时检查型号库更新</string>
-    <string name="action_restore_previous_config">恢复上一版配置</string>
+    <string name="action_restore_previous_config">恢复上一版配置（整表回滚）</string>
+    <string name="msg_restore_previous_vs_undo">这是整表回滚到某次保存之前，跟底部「撤销」不是一回事：撤销只退最近 5 步操作，这里退的是整份配置。</string>
     <string name="msg_catalog_syncing">正在读米家自带的型号目录（约 17MB，几秒）…</string>
     <string name="msg_catalog_synced">已同步 %1$d 个型号（米家 %2$s）</string>
     <string name="msg_catalog_sync_failed">同步失败：%1$s</string>
@@ -384,6 +385,8 @@
     <string name="msg_scope_fav_empty">还没收藏型号。长按列表里的型号，选「收藏」就能固定在这里。</string>
     <string name="msg_scope_recent_empty">还没有用过的型号。打开型号详情或按型号建过设备，就会留在这里。</string>
     <string name="action_fav_add">收藏该型号</string>
+    <string name="msg_fav_added">已加入收藏</string>
+    <string name="msg_fav_removed">已取消收藏</string>
     <string name="action_fav_remove">取消收藏</string>
     <string name="action_clear_recent">清空「最近」</string>
     <string name="msg_recent_cleared">已清空最近使用</string>
@@ -399,4 +402,7 @@
     <string name="msg_spec_fetching_model">正在从 miot-spec.org 取 %1$s …</string>
     <string name="msg_spec_imported">已导入 spec：%1$s</string>
     <string name="action_clear">清空</string>
+    <string name="title_ha_overview">HA 映射总览</string>
+    <string name="title_shell_command">生成米家 Shell 命令</string>
+    <string name="title_ir_shell_command">生成红外 Shell 命令</string>
 </resources>

@@ -216,7 +216,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 undo.removedAt.add(Math.max(0, index));
                 pushUndo(undo);
                 showUndoBar();
-                toast("已删除，可在撤销条恢复");
+                Toasts.show(this, "已删除，可在撤销条恢复");
             });
     private final ActivityResultLauncher<String> importLauncher =
             registerForActivityResult(new ActivityResultContracts.GetContent(), this::doImport);
@@ -574,8 +574,13 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         b.batchExit.setOnClickListener(v -> exitSelection());
         b.batchAll.setOnClickListener(v -> {
             if (cfg == null) return;
-            if (selected.size() == cfg.devices.size()) selected.clear();
-            else for (SimDevice d : cfg.devices) selected.add(d.did);
+            // v561：只对「当前看得见的那批」生效。以前是全量 cfg.devices，
+            // 搜索/房间视图把列表滤成 3 台时按全选会悄悄选上 30 台，
+            // 接着批量删除就把屏幕外的设备一起删了。
+            List<String> visible = adapter.visibleDids();
+            if (visible.isEmpty()) return;
+            if (selected.containsAll(visible)) selected.removeAll(visible);
+            else selected.addAll(visible);
             if (selected.isEmpty()) selectionMode = false;
             refreshBatchBar();
             adapter.notifyItemRangeChanged(0, adapter.getItemCount());
@@ -803,12 +808,12 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     private void syncDeleteRemoved(java.util.List<SimDevice> hits) {
         if (cfg == null || hits == null || hits.isEmpty()) return;
         if (DeviceActions.deleteMany(this, cfg, hits) == null) {
-            toast("同步删除失败：配置通道不可用");
+            Toasts.show(this, "同步删除失败：配置通道不可用");
             return;
         }
         applyHomeRoomOrder();
         loadAndRefresh();
-        toast("已同步删除 " + hits.size() + " 台");
+        Toasts.show(this, "已同步删除 " + hits.size() + " 台");
     }
 
     private void loadAndRefresh() {
@@ -992,7 +997,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         cfg.devices.remove(d);
         persistQuiet();
         loadAndRefresh();
-        toast(getString(R.string.msg_blank_dropped));
+        Toasts.show(this, getString(R.string.msg_blank_dropped));
     }
 
     private void openEditor(String did) {
@@ -1014,14 +1019,14 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 getString(R.string.action_reset_state), () -> {
                     Map<String, Object> before = StateBridge.readDevice(this, d.did);
                     if (!doneReset(d.did)) {
-                        toast("重置失败：钩子没连上（米家是否在运行、模块作用域是否勾选）");
+                        Toasts.show(this, "重置失败：钩子没连上（米家是否在运行、模块作用域是否勾选）");
                         return;
                     }
                     BatchUndo undo = new BatchUndo("重置状态「" + d.name + "」");
                     undo.stateBefore.put(d.did, before);
                     pushUndo(undo);
                     showUndoBar();
-                    toast(getString(R.string.msg_state_reset));
+                    Toasts.show(this, getString(R.string.msg_state_reset));
                     refreshStatus();
                 }, null);
     }
@@ -1033,7 +1038,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 getString(R.string.action_delete), () -> {
                     DeviceActions.DeleteReceipt receipt = DeviceActions.delete(this, cfg, d);
                     if (receipt == null) {
-                        toast("保存失败，设备没有真正删掉（配置通道不可用）");
+                        Toasts.show(this, "保存失败，设备没有真正删掉（配置通道不可用）");
                         return;
                     }
                     if (d.did != null && d.did.equals(pendingBlankDid)) pendingBlankDid = null;
@@ -1090,7 +1095,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 cloneDevice(d);
             } else if (d.extra == null || d.extra.get("haMap") == null
                     || d.extra.get("haMap").trim().isEmpty()) {
-                toast("这台还没有 HA 映射，先到编辑页配好再复制");
+                Toasts.show(this, "这台还没有 HA 映射，先到编辑页配好再复制");
             } else {
                 Intent i = new Intent(this, DeviceEditActivity.class);
                 i.putExtra(DeviceEditActivity.EXTRA_DID, d.did);
@@ -1114,7 +1119,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             if (created.size() == 1) {
                 openEditor(created.get(0).did);
             } else {
-                toast("已克隆 " + created.size() + " 台「"
+                Toasts.show(this, "已克隆 " + created.size() + " 台「"
                         + SimDevice.plainName(src.name, src.model) + "」");
             }
         });
@@ -1131,7 +1136,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                         "已复制「" + (d.name.isEmpty() ? d.model : d.name)
                                 + "」配置到剪贴板" + (redact ? "（令牌已脱敏）" : "（完整）"));
             } catch (Throwable t) {
-                toast("复制失败：" + t.getMessage());
+                Toasts.show(this, "复制失败：" + t.getMessage());
             }
         });
     }
@@ -1152,7 +1157,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
      * 只读 GitHub 的 latest release；镜像/内网下载仍点「打开 Releases」走浏览器。
      */
     private void checkUpdate() {
-        toast("正在检查更新…");
+        Toasts.show(this, "正在检查更新…");
         new Thread(() -> {
             String body = null;
             int code = 0;
@@ -1188,21 +1193,21 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 }
                 // v560：GitHub 的几种拒绝各有各的处理办法，别再统一说「网络不可达」
                 if (http == 403 || http == 429) {
-                    toast("检查更新失败：GitHub 限流（未登录每小时 60 次），"
+                    Toasts.show(this, "检查更新失败：GitHub 限流（未登录每小时 60 次），"
                             + "过一会儿再试，或直接打开 Releases 页看");
                     return;
                 }
                 if (http == 401) {
-                    toast("检查更新失败：GitHub 拒绝了请求（401），稍后重试或打开 Releases 页");
+                    Toasts.show(this, "检查更新失败：GitHub 拒绝了请求（401），稍后重试或打开 Releases 页");
                     return;
                 }
                 if (http >= 500) {
-                    toast("检查更新失败：GitHub 服务端异常（" + http + "），稍后再试");
+                    Toasts.show(this, "检查更新失败：GitHub 服务端异常（" + http + "），稍后再试");
                     return;
                 }
                 if (text.isEmpty() || text.startsWith("{\"error\"")) {
                     boolean net = !text.isEmpty();
-                    toast(net ? "检查更新失败：网络不可达或超时"
+                    Toasts.show(this, net ? "检查更新失败：网络不可达或超时"
                             : "检查更新失败：GitHub 返回了空内容");
                     return;
                 }
@@ -1214,7 +1219,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                     String label = name.isEmpty() ? tag : name;
                     int remote = versionCodeOf(tag + " " + name);
                     if (remote > 0 && remote <= BuildConfig.VERSION_CODE) {
-                        toast("已是最新（" + BuildConfig.VERSION_NAME + "）");
+                        Toasts.show(this, "已是最新（" + BuildConfig.VERSION_NAME + "）");
                         return;
                     }
                     Ui.confirm(this, "发现新版本 " + (tag.isEmpty() ? label : tag),
@@ -1222,7 +1227,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                                     + "当前：" + BuildConfig.VERSION_NAME,
                             "打开 Releases", "稍后", () -> openUrl(url), null);
                 } catch (Throwable t) {
-                    toast("检查更新失败：返回内容不是 Release");
+                    Toasts.show(this, "检查更新失败：返回内容不是 Release");
                 }
             });
         }, "update-check").start();
@@ -1391,7 +1396,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
 
     private void persist() {
         resequence();
-        toast(getString(UiBackend.save(this, cfg) ? R.string.msg_saved : R.string.msg_save_failed));
+        Toasts.show(this, getString(UiBackend.save(this, cfg) ? R.string.msg_saved : R.string.msg_save_failed));
         refreshStatus();
     }
 
@@ -1411,9 +1416,6 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         return ok;
     }
 
-    private void toast(String s) {
-        Toasts.show(this, s);
-    }
 
     /**
      * 启动后静默看一眼设备库有没有新版：只拉头部比时间戳，不下载不安装。
@@ -1464,11 +1466,12 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
      */
     private void restorePreviousConfig() {
         final int now = cfg == null ? 0 : cfg.devices.size();
+
         // v472：备份从 1 代改成 3 代，先让用户挑退回到哪一版
         final java.util.List<java.io.File> files =
                 com.mijia.devicesim.core.ConfigRepository.backupFiles(this);
         if (files.isEmpty()) {
-            toast("还没有上一版：改过设备并保存一次之后就会留一份");
+            Toasts.show(this, "还没有上一版：改过设备并保存一次之后就会留一份");
             return;
         }
 
@@ -1485,11 +1488,12 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     private void confirmRestore(final java.io.File file, int now) {
         Ui.confirm(this, "恢复这版配置",
                 "恢复会用那份整体替换当前 " + now + " 台设备（房间、开关、别名之外的映射都按旧版），"
-                        + "当前这版会先被存成新的上一版，需要时还能再恢复回来。",
+                        + "当前这版会先被存成新的上一版，需要时还能再恢复回来。\n\n"
+                        + getString(R.string.msg_restore_previous_vs_undo),
                 "恢复", () -> {
                     int n = com.mijia.devicesim.core.ConfigRepository.restoreBackupFile(this, file);
                     if (n < 0) {
-                        toast("恢复失败：读不到备份或配置通道不可用");
+                        Toasts.show(this, "恢复失败：读不到备份或配置通道不可用");
                         return;
                     }
                     loadAndRefresh();
@@ -1515,11 +1519,11 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             sp.edit().putInt(KEY_LAST_VERSION, cur).apply();
             if (last <= 0 || last == cur) return;   // 首次安装 / 同版本：不做任何事
 
-            toast("模块已更新，正在自动重启作用域…");
+            Toasts.show(this, "模块已更新，正在自动重启作用域…");
             new Thread(() -> {
                 ProcessRestarter.Result r = ProcessRestarter.restartAll();
                 runOnUiThread(() -> {
-                    toast(r.ok
+                    Toasts.show(this, r.ok
                             ? "已重启作用域，下次打开加载新版本"
                             : "自动重启未完成：" + r.message);
                     if (r.ok) markRestarted();
@@ -1541,11 +1545,11 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     }
 
     private void restartScope() {
-        toast("正在重启作用域…");
+        Toasts.show(this, "正在重启作用域…");
         new Thread(() -> {
             final ProcessRestarter.Result r = ProcessRestarter.restartAll();
             runOnUiThread(() -> {
-                toast(r.ok ? "已重启作用域，下次打开生效" : r.message);
+                Toasts.show(this, r.ok ? "已重启作用域，下次打开生效" : r.message);
                 if (r.ok) markRestarted();
             });
         }, "restart-scope").start();
@@ -1563,7 +1567,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
      * 用户在「更多」里主动点「重启作用域」。
      */
     private void afterEdit(String done) {
-        if (done != null) toast(done);
+        if (done != null) Toasts.show(this, done);
         refreshStatusSoon();
     }
 
@@ -1594,7 +1598,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         String text = UiBackend.readText(this, uri);
         ClipCandidate c = text == null ? null : recognizeClipboard(text);
         if (c == null || c.kind == ClipCandidate.NONE) {
-            toast(getString(R.string.msg_import_failed));
+            Toasts.show(this, getString(R.string.msg_import_failed));
             return;
         }
         actOnCandidate(c);
@@ -1616,7 +1620,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         if (uri == null) return;
         String json = exportJson(exportRedacted);
         boolean ok = UiBackend.writeText(this, uri, json);
-        toast(getString(ok ? R.string.msg_exported : R.string.msg_export_failed)
+        Toasts.show(this, getString(ok ? R.string.msg_exported : R.string.msg_export_failed)
                 + (exportRedacted ? "（令牌已脱敏，分享用）" : "（完整备份）"));
     }
 
@@ -1729,7 +1733,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                     "配置已复制到剪贴板（" + cfg.size() + " 台设备，"
                             + (redact ? "令牌已脱敏" : "完整备份") + "）");
         } catch (Throwable t) {
-            toast("复制失败：" + t.getMessage());
+            Toasts.show(this, "复制失败：" + t.getMessage());
         }
     }
 
@@ -1737,12 +1741,12 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     private void importFromClipboard() {
         String raw = readClipboardText();
         if (raw == null || raw.trim().isEmpty()) {
-            toast("剪贴板是空的");
+            Toasts.show(this, "剪贴板是空的");
             return;
         }
         ClipCandidate c = recognizeClipboard(raw);
         if (c.kind == ClipCandidate.NONE) {
-            toast("剪贴板里没识别到配置 JSON");
+            Toasts.show(this, "剪贴板里没识别到配置 JSON");
             return;
         }
         actOnCandidate(c);
@@ -1793,7 +1797,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                         cfg.devices.add(dup);
                         persist();
                         adapter.reload();
-                        toast("已新增副本：" + dup.name);
+                        Toasts.show(this, "已新增副本：" + dup.name);
                     })
                     .setNegativeButton(Ui.cancelText(this), null)
                     .show();
@@ -1805,7 +1809,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     /** haMap 数组不知道往哪台写，列出来让用户挑。 */
     private void pickDeviceForMap(final String mapJson) {
         if (cfg.devices.isEmpty()) {
-            toast("清单里还没有设备，先新增一台");
+            Toasts.show(this, "清单里还没有设备，先新增一台");
             return;
         }
         CharSequence[] names = new CharSequence[cfg.devices.size()];
@@ -1818,7 +1822,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             if (dev.extra == null) dev.extra = new java.util.LinkedHashMap<>();
             dev.extra.put("haMap", mapJson);
             persist();
-            toast("已写入 haMap：" + dev.name);
+            Toasts.show(this, "已写入 haMap：" + dev.name);
         });
     }
 
@@ -1992,7 +1996,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         // v548：语音表 / 房间 / 真设备绑定也要能一起退回去，只留设备快照等于半截撤销
         final String undoExtras = mode == 1 ? null : snapshotExtras().toString();
         if (!UiBackend.save(this, r.config)) {
-            toast(getString(R.string.msg_save_failed));
+            Toasts.show(this, getString(R.string.msg_save_failed));
             return;
         }
         if (mode == 0) {
@@ -2003,7 +2007,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             pendingExtras = null;
         }
         loadAndRefresh();
-        toast("导入完成：新增 " + r.added + " / 覆盖 " + r.replaced + " / 跳过 " + r.unchanged);
+        Toasts.show(this, "导入完成：新增 " + r.added + " / 覆盖 " + r.replaced + " / 跳过 " + r.unchanged);
         if (undoJson != null && (r.added > 0 || r.replaced > 0)) {
             BatchUndo undo = new BatchUndo("导入配置");
             undo.restoreJson = undoJson;
@@ -2022,9 +2026,9 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         pendingExtras = null;
         if (ex == null) return;
         if (restoreExtra(ex, "voicecmd", Consts.CALL_PUT_VOICECMD) > 0) {
-            toast("已替换语音指令表（房间 / 真设备绑定没动）");
+            Toasts.show(this, "已替换语音指令表（房间 / 真设备绑定没动）");
         } else {
-            toast("这份备份里没有语音指令表，已按只导设备处理");
+            Toasts.show(this, "这份备份里没有语音指令表，已按只导设备处理");
         }
     }
 
@@ -2036,7 +2040,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         n += restoreExtra(ex, "voicecmd", Consts.CALL_PUT_VOICECMD);
         n += restoreExtra(ex, "rooms", Consts.CALL_PUT_ROOMS);
         n += restoreExtra(ex, "realdevs", Consts.CALL_PUT_REALDEVS);
-        if (n > 0) toast("同时替换了 " + n + " 份附属数据（语音指令表 / 房间 / 真设备绑定）");
+        if (n > 0) Toasts.show(this, "同时替换了 " + n + " 份附属数据（语音指令表 / 房间 / 真设备绑定）");
     }
 
     private int restoreExtra(JSONObject ex, String key, String putMethod) {
@@ -2047,11 +2051,11 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
 
     private void applyMerge(final MergeResult r, boolean redacted) {
         if (r == null || r.config == null) {
-            toast(getString(R.string.msg_import_failed));
+            Toasts.show(this, getString(R.string.msg_import_failed));
             return;
         }
         if (r.added == 0 && r.replaced == 0 && r.unchanged == 0) {
-            toast("导入内容与当前配置一致，没有变化");
+            Toasts.show(this, "导入内容与当前配置一致，没有变化");
             return;
         }
         StringBuilder msg = new StringBuilder();
@@ -2097,15 +2101,15 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
      * 失败只提示、不回滚（配置已落库）。
      */
     private void restartAfterImport() {
-        toast("配置已保存，正在检查 root…");
+        Toasts.show(this, "配置已保存，正在检查 root…");
         new Thread(() -> {
             final ProcessRestarter.Result root = ProcessRestarter.hasRoot();
             if (!root.ok) {
-                runOnUiThread(() -> toast("配置已保存。没有 root 权限，请手动重启作用域内应用后生效"));
+                runOnUiThread(() -> Toasts.show(this, "配置已保存。没有 root 权限，请手动重启作用域内应用后生效"));
                 return;
             }
             final ProcessRestarter.Result r = ProcessRestarter.restartAll();
-            runOnUiThread(() -> toast(r.ok
+            runOnUiThread(() -> Toasts.show(this, r.ok
                     ? "已重启作用域，下次打开生效"
                     : "配置已保存，自动重启失败：" + r.message + "。请手动重启作用域内应用"));
         }, "restart-after-import").start();
@@ -2129,7 +2133,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         }
         refreshBatchBar();
         adapter.notifyItemRangeChanged(0, adapter.getItemCount());
-        toast("已选中「" + roomLabel(homeId, room) + "」" + selected.size() + " 台");
+        Toasts.show(this, "已选中「" + roomLabel(homeId, room) + "」" + selected.size() + " 台");
     }
 
     /**
@@ -2172,7 +2176,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 .setPositiveButton(R.string.action_save, (dlg, w) -> {
                     String to = input.getText().toString().trim();
                     if (to.isEmpty()) {
-                        toast("房间名不能为空");
+                        Toasts.show(this, "房间名不能为空");
                         return;
                     }
                     if (to.equals(from)) return;
@@ -2194,7 +2198,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                     if (ok) {
                         afterEdit("「" + from + "」的 " + cnt + " 台已改到「" + to + "」");
                     } else {
-                        toast("保存失败，房间名没有改");
+                        Toasts.show(this, "保存失败，房间名没有改");
                     }
                 })
                 .setNegativeButton(Ui.cancelText(this), null)
@@ -2228,8 +2232,15 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         if (b == null) return;
         b.batchBar.setVisibility(selectionMode ? View.VISIBLE : View.GONE);
         if (!selectionMode) return;
-        b.batchCount.setText("已选 " + selected.size() + " 台");
-        boolean all = cfg != null && !cfg.devices.isEmpty() && selected.size() == cfg.devices.size();
+        List<String> vis = adapter == null ? new ArrayList<String>() : adapter.visibleDids();
+        int visible = vis.size();
+        // 有筛选/房间视图时把「看得见的几台」也写出来，别让人以为选中数算错了
+        if (visible > 0 && cfg != null && visible < cfg.devices.size()) {
+            b.batchCount.setText("已选 " + selected.size() + " 台（当前可见 " + visible + " 台）");
+        } else {
+            b.batchCount.setText("已选 " + selected.size() + " 台");
+        }
+        boolean all = visible > 0 && selected.containsAll(vis);
         b.batchAll.setText(all ? "全不选" : "全选");
     }
 
@@ -2244,7 +2255,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     private void batchChangeRoom() {
         final List<SimDevice> list = selectedDevices();
         if (list.isEmpty()) {
-            toast("先勾选设备");
+            Toasts.show(this, "先勾选设备");
             return;
         }
         final EditText input = new UiInput(this);
@@ -2257,7 +2268,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 .setPositiveButton(R.string.action_save, (dlg, w) -> {
                     String room = input.getText().toString().trim();
                     if (room.isEmpty()) {
-                        toast("房间名不能为空");
+                        Toasts.show(this, "房间名不能为空");
                         return;
                     }
                     BatchUndo undo = new BatchUndo("批量改房间到「" + room + "」");
@@ -2274,7 +2285,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                     if (ok) {
                         afterEdit("已把 " + list.size() + " 台改到「" + room + "」");
                     } else {
-                        toast("保存失败，房间没有改（检查存储权限）");
+                        Toasts.show(this, "保存失败，房间没有改（检查存储权限）");
                     }
                     exitSelection();
                 });
@@ -2291,7 +2302,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     private void batchChangeModel() {
         final List<SimDevice> list = selectedDevices();
         if (list.isEmpty()) {
-            toast("先勾选设备");
+            Toasts.show(this, "先勾选设备");
             return;
         }
         final EditText input = new UiInput(this);
@@ -2305,7 +2316,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 .setPositiveButton(R.string.action_save, (dlg, w) -> {
                     String model = input.getText().toString().trim();
                     if (model.isEmpty()) {
-                        toast(getString(R.string.msg_model_empty));
+                        Toasts.show(this, getString(R.string.msg_model_empty));
                         return;
                     }
                     BatchUndo undo = new BatchUndo("批量改型号到「" + model + "」");
@@ -2323,7 +2334,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                         showUndoBar();
                         afterEdit("已把 " + list.size() + " 台改成「" + model + "」");
                     } else {
-                        toast("保存失败，型号没有改（检查存储权限）");
+                        Toasts.show(this, "保存失败，型号没有改（检查存储权限）");
                     }
                     exitSelection();
                 });
@@ -2332,7 +2343,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     private void batchReset() {
         final List<SimDevice> list = selectedDevices();
         if (list.isEmpty()) {
-            toast("先勾选设备");
+            Toasts.show(this, "先勾选设备");
             return;
         }
         Ui.confirm(this, "重置实时状态（" + list.size() + " 台）",
@@ -2350,7 +2361,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                         pushUndo(undo);
                         showUndoBar();
                     }
-                    toast(ok == list.size() ? "已重置 " + ok + " 台"
+                    Toasts.show(this, ok == list.size() ? "已重置 " + ok + " 台"
                             : "已重置 " + ok + " 台，" + (list.size() - ok) + " 台失败（钩子未连上？）");
                     exitSelection();
                     refreshStatus();
@@ -2370,7 +2381,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     private void batchEnable(boolean on) {
         final List<SimDevice> list = selectedDevices();
         if (list.isEmpty()) {
-            toast("先勾选设备");
+            Toasts.show(this, "先勾选设备");
             return;
         }
         BatchUndo undo = new BatchUndo("批量" + (on ? "启用" : "停用"));
@@ -2387,7 +2398,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         if (ok) {
             afterEdit("已" + (on ? "启用" : "停用") + " " + list.size() + " 台");
         } else {
-            toast("保存失败，启用状态没有改");
+            Toasts.show(this, "保存失败，启用状态没有改");
         }
         exitSelection();
     }
@@ -2396,7 +2407,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     private void batchExport() {
         final List<SimDevice> list = selectedDevices();
         if (list.isEmpty()) {
-            toast("先勾选设备");
+            Toasts.show(this, "先勾选设备");
             return;
         }
         try {
@@ -2407,7 +2418,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             UiKit.copy(this, root.toString(2), "导出失败：没有内容", "米家设备配置",
                     "已复制 " + list.size() + " 台配置到剪贴板（含令牌）");
         } catch (Throwable t) {
-            toast("导出失败：" + t.getMessage());
+            Toasts.show(this, "导出失败：" + t.getMessage());
         }
     }
 
@@ -2481,7 +2492,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     private void batchDelete() {
         final List<SimDevice> list = selectedDevices();
         if (list.isEmpty()) {
-            toast("先勾选设备");
+            Toasts.show(this, "先勾选设备");
             return;
         }
         StringBuilder names = new StringBuilder();
@@ -2502,7 +2513,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                     List<DeviceActions.DeleteReceipt> receipts =
                             DeviceActions.deleteMany(this, cfg, list);
                     if (receipts == null || receipts.isEmpty()) {
-                        toast("保存失败，设备没有删（配置通道不可用）");
+                        Toasts.show(this, "保存失败，设备没有删（配置通道不可用）");
                         exitSelection();
                         return;
                     }
@@ -2552,7 +2563,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     /** 还原上一步：按 did 把房间名、启用状态写回操作之前，然后落盘。*/
     private void doUndo() {
         if (cfg == null || peekUndo() == null) {
-            toast("没有可撤销的操作");
+            Toasts.show(this, "没有可撤销的操作");
             return;
         }
         BatchUndo u = undoStack.pop();
@@ -2623,15 +2634,15 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             if (!u.voiceRemoved) tail = "。";
             else if (voice > 0) tail = "，关联的语音口令 / 别名也一并还原。";
             else tail = "。\n语音表快照没取到，口令需要到语音页重新生成。";
-            toast("已撤销「" + u.label + "」：设备已插回原位" + tail);
+            Toasts.show(this, "已撤销「" + u.label + "」：设备已插回原位" + tail);
             afterEdit(null);
         } else if (ok && !u.stateBefore.isEmpty() && n == 0) {
-            toast(states > 0 ? "已撤销「" + u.label + "」：实时状态回到重置前"
+            Toasts.show(this, states > 0 ? "已撤销「" + u.label + "」：实时状态回到重置前"
                     : "撤销没写进状态：存储读不到");
         } else if (ok) {
             afterEdit("已撤销「" + u.label + "」（" + n + " 处改动）");
         } else {
-            toast("撤销没写进配置：存储读不到，改动会在重启后丢失");
+            Toasts.show(this, "撤销没写进配置：存储读不到，改动会在重启后丢失");
         }
         // 栈里还有更早的一步就把它顶到撤销条上，可以连着往回退
         showUndoBar();
@@ -2661,7 +2672,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     private void undoImport(BatchUndo u) {
         SimConfig snap = SimConfig.parse(u.restoreJson);
         if (snap == null) {
-            toast("撤销失败：导入前的快照读不出来");
+            Toasts.show(this, "撤销失败：导入前的快照读不出来");
             showUndoBar();
             return;
         }
@@ -2670,10 +2681,10 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         int extras = restoreSnapshotExtras(u.restoreExtras);
         loadAndRefresh();
         if (ok) {
-            toast("已撤销导入：设备配置" + (extras > 0 ? "和 " + extras + " 份附属数据" : "")
+            Toasts.show(this, "已撤销导入：设备配置" + (extras > 0 ? "和 " + extras + " 份附属数据" : "")
                     + "回到导入前");
         } else {
-            toast("撤销没写进配置：存储读不到，改动会在重启后丢失");
+            Toasts.show(this, "撤销没写进配置：存储读不到，改动会在重启后丢失");
         }
         showUndoBar();
     }
@@ -2749,12 +2760,13 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
 
         private static final int TYPE_HEADER = 1;
         private final List<Row> rows = new ArrayList<Row>();
-        /** v560：搜索附加文本（HA 实体 id + 语音别名），按 did 索引，reload 时重建一次。*/
+        /** v560：搜索附加文本（HA 实体 id + 语音别名），按 did 索引。*/
         private Map<String, String> searchExtra;
+        /** 建索引时的配置指纹：只有映射/别名真变了才重建（v561）。*/
+        private String searchExtraSig;
 
         void reload() {
             rows.clear();
-            searchExtra = null;   // 配置可能变了，下次搜索重新摊一遍映射和别名
             if (cfg != null) {
                 if (roomView) {
                     // 房间视图：先按家庭分组、再按房间分组，和底层顺序用同一套依据
@@ -2818,6 +2830,15 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             if (!rows.isEmpty()) notifyItemRangeChanged(0, rows.size());
         }
 
+        /** 当前列表里真正显示出来的设备 did（组头行不算）；批量全选按住它算。*/
+        List<String> visibleDids() {
+            List<String> out = new ArrayList<String>();
+            for (Row r : rows) {
+                if (r.device != null && r.device.did != null) out.add(r.device.did);
+            }
+            return out;
+        }
+
         /** 当前列表里实际显示了几台（搜索命中数用，组头不算）。*/
         int countShown() {
             int n = 0;
@@ -2855,9 +2876,16 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             return extra != null && extra.indexOf(q) >= 0;
         }
 
-        /** 摊一次「设备 did → HA 实体 + 语音别名」的小写索引；只在第一次搜索时算。 */
+        /**
+         * 摊一次「设备 did → HA 实体 + 语音别名」的小写索引。
+         *
+         * <p>v561：原来每次 reload 都置空重建，而 reload 不只搜索时触发（切房间视图、
+         * 批量操作收尾都会调），等于每次都把几十台设备的 haMap 重新 JSON 解析一遍。
+         * 现在按配置指纹判断：只要 haMap 文本、别名表没变就直接复用。</p>
+         */
         private Map<String, String> searchExtras() {
-            if (searchExtra != null) return searchExtra;
+            String sig = searchSignature();
+            if (searchExtra != null && sig.equals(searchExtraSig)) return searchExtra;
             Map<String, String> out = new HashMap<String, String>();
             if (cfg != null) {
                 for (SimDevice d : cfg.devices) {
@@ -2886,7 +2914,42 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 // 别名读不出来不影响基础搜索
             }
             searchExtra = out;
+            searchExtraSig = sig;
             return out;
+        }
+
+        /** 便宜的指纹：设备 did + 各自 haMap 文本的哈希，不解析 JSON。*/
+        private String searchSignature() {
+            StringBuilder sb = new StringBuilder();
+            if (cfg != null) {
+                for (SimDevice d : cfg.devices) {
+                    sb.append(d.did).append(':');
+                    String map = d.extra == null ? null : d.extra.get("haMap");
+                    if (map != null) sb.append(map.hashCode()).append(':').append(map.length());
+                    String single = d.extra == null ? null : d.extra.get("haEntityId");
+                    if (single != null) sb.append(single.hashCode());
+                    sb.append('|');
+                }
+            }
+            return sb.append('|').append(voiceSig()).toString();
+        }
+
+        /**
+         * 别名表指纹：本地镜像文件（voice.json 的副本）的长度 + 修改时间。
+         *
+         * <p>直接问 {@code VoiceRuleStore.aliases()} 会走一趟跨进程 content call 或读
+         * /data/local/tmp，每次搜索都来一遍太重；镜像由界面每次保存时写出，用它当"变没变"
+         * 的信号最便宜。手工 push 到 /data/local/tmp 的场景这里感知不到（镜像没变），
+         * 重启一次 App 即可。</p>
+         */
+        private String voiceSig() {
+            try {
+                java.io.File f = com.mijia.devicesim.core.ConfigChannel.mirrorFile(
+                        MainActivity.this, com.mijia.devicesim.voice.VoiceRuleStore.MIRROR_VOICE);
+                return f == null ? "?" : (f.length() + "@" + f.lastModified());
+            } catch (Throwable t) {
+                return "?";
+            }
         }
 
         @Override
@@ -3013,7 +3076,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             i.deviceSwitch.setOnCheckedChangeListener((v, checked) -> {
                 if (!injectOn) {
                     i.deviceSwitch.setChecked(d.enabled);
-                    toast(getString(R.string.msg_inject_off_hint));
+                    Toasts.show(MainActivity.this, getString(R.string.msg_inject_off_hint));
                     return;
                 }
                 if (device != null && device.enabled != checked) {

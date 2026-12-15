@@ -495,9 +495,6 @@ public class DeviceEditActivity extends SimActivity {
         }
     }
 
-    private void toast(String msg) {
-        Toasts.show(this, msg);
-    }
 
     /**
      * 动态构建「米家三方设备映射」卡片：选一台账号里真实存在的设备，自动对齐动作编号。
@@ -884,7 +881,7 @@ public class DeviceEditActivity extends SimActivity {
                     try {
                         arr = new JSONArray(text);
                     } catch (Throwable t) {
-                        toast("haMap 不是合法的 JSON 数组，先别保存");
+                        Toasts.show(this, "haMap 不是合法的 JSON 数组，先别保存");
                         return;      // 不关弹窗，就地改
                     }
                     // v536：结构问题（缺 entity/prop、prop 重复）本地就能看出来，
@@ -961,7 +958,7 @@ public class DeviceEditActivity extends SimActivity {
         copyTpl.setOnClickListener(v -> {
             String raw = field.getText().toString().trim();
             if (raw.isEmpty()) {
-                toast("当前还没有映射可复制");
+                Toasts.show(this, "当前还没有映射可复制");
                 return;
             }
             try {
@@ -971,13 +968,13 @@ public class DeviceEditActivity extends SimActivity {
                 UiKit.copy(this, root.toString(2), "当前还没有映射可复制",
                         "米家模拟映射模板", "映射模板已复制（" + dev.name + "）");
             } catch (Throwable t) {
-                toast("复制失败：" + t.getMessage());
+                Toasts.show(this, "复制失败：" + t.getMessage());
             }
         });
         pasteTpl.setOnClickListener(v -> {
             String text = UiKit.readClipboard(this).trim();
             if (text.isEmpty()) {
-                toast("剪贴板里没有模板");
+                Toasts.show(this, "剪贴板里没有模板");
                 return;
             }
             try {
@@ -988,7 +985,7 @@ public class DeviceEditActivity extends SimActivity {
                     fromModel = root.optString("model", "").trim();
                     arr = root.optJSONArray("haMap");
                     if (arr == null) {
-                        toast("模板里没有 haMap");
+                        Toasts.show(this, "模板里没有 haMap");
                         return;
                     }
                 } else {
@@ -999,9 +996,9 @@ public class DeviceEditActivity extends SimActivity {
                         ? "已填入 " + arr.length() + " 条映射，保存前先点「校验全部规则」"
                         : "模板来自 " + fromModel + "，已填入 " + arr.length()
                         + " 条；型号不同，逐条核对 prop 后再保存";
-                toast(note);
+                Toasts.show(this, note);
             } catch (Throwable t) {
-                toast("模板格式不对：" + t.getMessage());
+                Toasts.show(this, "模板格式不对：" + t.getMessage());
             }
         });
         return tplRow;
@@ -1010,7 +1007,7 @@ public class DeviceEditActivity extends SimActivity {
     private void applyHaMap(String text, AlertDialog dlg) {
         HaBridge.setHaMap(dev, text);
         refreshMappingSections();
-        toast(text.isEmpty() ? "已清空 HA 映射（保存页面后生效）"
+        Toasts.show(this, text.isEmpty() ? "已清空 HA 映射（保存页面后生效）"
                 : "HA 映射已写入（保存页面后生效）");
         if (dlg != null && dlg.isShowing()) dlg.dismiss();
     }
@@ -1022,14 +1019,14 @@ public class DeviceEditActivity extends SimActivity {
     private void probeAllRules(EditText field, Button btn) {
         String text = field.getText().toString().trim();
         if (text.isEmpty()) {
-            toast("还没有配映射，先选实体或整机自动识别");
+            Toasts.show(this, "还没有配映射，先选实体或整机自动识别");
             return;
         }
         JSONArray arr;
         try {
             arr = new JSONArray(text);
         } catch (Throwable t) {
-            toast("haMap 不是合法的 JSON 数组，先改对格式再校验");
+            Toasts.show(this, "haMap 不是合法的 JSON 数组，先改对格式再校验");
             return;
         }
         java.util.List<String> issues = HaRuleProbe.issues(arr);
@@ -1037,7 +1034,7 @@ public class DeviceEditActivity extends SimActivity {
         String url = cfg == null || cfg.haBaseUrl == null ? "" : cfg.haBaseUrl.trim();
         String token = cfg == null || cfg.haToken == null ? "" : cfg.haToken.trim();
         if (url.isEmpty() || token.isEmpty() || !cfg.haEnabled) {
-            toast("先在 底部「更多」tab → HA 连接设置 里填好地址、令牌与桥接开关");
+            Toasts.show(this, "先在 底部「更多」tab → HA 连接设置 里填好地址、令牌与桥接开关");
             return;
         }
         java.util.ArrayList<HaRuleProbe.Plan> plans = new java.util.ArrayList<>();
@@ -1099,14 +1096,14 @@ public class DeviceEditActivity extends SimActivity {
     private void startAutoMap(final EditText field) {
         MiotSpec spec = SpecRepository.forModel(this, dev.model);
         if (spec == null) {
-            toast("这台设备还没有规格，先去型号库补全 " + dev.model + " 的 spec");
+            Toasts.show(this, "这台设备还没有规格，先去型号库补全 " + dev.model + " 的 spec");
             return;
         }
         SimConfig cfg = UiBackend.config();
         String url = cfg == null || cfg.haBaseUrl == null ? "" : cfg.haBaseUrl.trim();
         String token = cfg == null || cfg.haToken == null ? "" : cfg.haToken.trim();
         if (url.isEmpty() || token.isEmpty() || !cfg.haEnabled) {
-            toast("先去「更多 → HA 连接设置」填地址、令牌并打开桥接");
+            Toasts.show(this, "先去「更多 → HA 连接设置」填地址、令牌并打开桥接");
             return;
         }
         Toasts.show(this, "正在读取 HA 实体并自动匹配…");
@@ -1149,13 +1146,13 @@ public class DeviceEditActivity extends SimActivity {
     /** 整机识别结果：合并进现有 haMap，弹「生成了几条 / 哪些没认出来」。*/
     private void showAutoMapResult(final EditText field, final HaAutoMapper.DevicePlan plan) {
         if (isFinishing() || plan == null) {
-            if (plan == null) toast("自动识别出错，换用「从 HA 选实体」逐条配");
+            if (plan == null) Toasts.show(this, "自动识别出错，换用「从 HA 选实体」逐条配");
             return;
         }
         if (plan.count == 0) {
             String tip = "没匹配上任何实体，先确认 HA 里这台设备的实体名带型号关键词";
             if (!plan.notes.isEmpty()) tip += "\n\n没认出的属性：\n· " + plan.notes.get(0);
-            toast(tip);
+            Toasts.show(this, tip);
             return;
         }
         // v510：整机识别改成合并 —— 以前直接 setText 会把手工调好的规则整段冲掉
@@ -1178,7 +1175,7 @@ public class DeviceEditActivity extends SimActivity {
     private void startEditCurrentMap(final EditText field) {
         MiotSpec spec = SpecRepository.forModel(this, dev.model);
         if (spec == null) {
-            toast("这台设备还没有规格，先去型号库补全 " + dev.model + " 的 spec");
+            Toasts.show(this, "这台设备还没有规格，先去型号库补全 " + dev.model + " 的 spec");
             return;
         }
         SimConfig cfg = UiBackend.config();
@@ -1193,7 +1190,7 @@ public class DeviceEditActivity extends SimActivity {
         }
         String text = field.getText() == null ? "" : field.getText().toString().trim();
         if (text.isEmpty() || "[]".equals(text)) {
-            toast("当前还没有映射，先用上面两个按钮配一份");
+            Toasts.show(this, "当前还没有映射，先用上面两个按钮配一份");
             return;
         }
         fetchHaEntitiesForEdit(field, spec, url, token, true);
@@ -1218,7 +1215,7 @@ public class DeviceEditActivity extends SimActivity {
                                       final List<HaEntity> all) {
         HaAutoMapper.DevicePlan plan = HaAutoMapper.planFromHaMap(field.getText().toString(), spec, all);
         if (plan.items.isEmpty()) {
-            toast(plan.notes.isEmpty() ? "当前 haMap 里没有能展开的条目" : plan.notes.get(0));
+            Toasts.show(this, plan.notes.isEmpty() ? "当前 haMap 里没有能展开的条目" : plan.notes.get(0));
             return;
         }
         StringBuilder head = new StringBuilder("当前已配置 " + plan.count + " 条");
@@ -1232,7 +1229,7 @@ public class DeviceEditActivity extends SimActivity {
     private void startEntityPicker(final EditText field) {
         MiotSpec spec = SpecRepository.forModel(this, dev.model);
         if (spec == null) {
-            toast("这台设备还没有规格，先去型号库补全 " + dev.model + " 的 spec");
+            Toasts.show(this, "这台设备还没有规格，先去型号库补全 " + dev.model + " 的 spec");
             return;
         }
         SimConfig cfg = UiBackend.config();
@@ -1265,7 +1262,7 @@ public class DeviceEditActivity extends SimActivity {
                 return;
             }
             if (list.isEmpty()) {
-                toast("HA 已经连上，但里面没有任何实体");
+                Toasts.show(this, "HA 已经连上，但里面没有任何实体");
                 return;
             }
             showEntityPicker(field, spec, list);
@@ -1564,7 +1561,7 @@ public class DeviceEditActivity extends SimActivity {
                 if (k.ad.selected.contains(e.id)) picked.add(e);
             }
             if (picked.isEmpty()) {
-                toast("先长按勾选要映射的实体");
+                Toasts.show(this, "先长按勾选要映射的实体");
                 return;
             }
             applyBatchMap(field, spec, picked, k.dlg);
@@ -1712,7 +1709,7 @@ public class DeviceEditActivity extends SimActivity {
             }
         }
         if (chosen.isEmpty()) {
-            toast("这 " + picked.size() + " 条实体里没有可直接写入的映射"
+            Toasts.show(this, "这 " + picked.size() + " 条实体里没有可直接写入的映射"
                     + (needChoice > 0 ? "（" + needChoice + " 条待确认，请点单条处理）" : "")
                     + (noMap > 0 ? "（" + noMap + " 条对不上米家属性）" : ""));
             return;
@@ -1723,7 +1720,7 @@ public class DeviceEditActivity extends SimActivity {
             HaBridge.setHaMap(dev, merged);
             refreshMappingSections();
             for (HaEntity e : picked) rememberRecent(e.id);
-            toast("已批量写入 " + chosen.size() + " 条映射（来自 " + picked.size() + " 个实体）"
+            Toasts.show(this, "已批量写入 " + chosen.size() + " 条映射（来自 " + picked.size() + " 个实体）"
                     + (needChoice > 0 ? "，跳过 " + needChoice + " 条待确认" : "")
                     + (dup > 0 ? "，" + dup + " 条被前面的实体覆盖" : "")
                     + (noMap > 0 ? "，" + noMap + " 条对不上" : "")
@@ -1733,7 +1730,7 @@ public class DeviceEditActivity extends SimActivity {
             haMapAfterWrite = null;
             if (after != null) after.run();
         } catch (Throwable t) {
-            toast("批量生成 haMap 失败：" + t.getMessage());
+            Toasts.show(this, "批量生成 haMap 失败：" + t.getMessage());
         }
     }
 
@@ -1983,7 +1980,7 @@ public class DeviceEditActivity extends SimActivity {
         final String url = curCfg == null || curCfg.haBaseUrl == null ? "" : curCfg.haBaseUrl;
         final String token = curCfg == null || curCfg.haToken == null ? "" : curCfg.haToken;
         if (url.trim().isEmpty() || token.trim().isEmpty()) {
-            toast("先到「更多 → HA 连接设置」填地址与长期令牌");
+            Toasts.show(this, "先到「更多 → HA 连接设置」填地址与长期令牌");
             return;
         }
         final HaRuleProbe.Plan plan = HaRuleProbe.ofProposal(p);
@@ -2003,7 +2000,7 @@ public class DeviceEditActivity extends SimActivity {
                 boolean ok = res.startsWith("✓");
                 btn.setText(ok ? "✓ 校验通过" : "✗ 未通过，点看详情");
                 if (ok) {
-                    toast(res);
+                    Toasts.show(this, res);
                 } else {
                     Ui.info(this, "校验结果（这一条）", res);
                 }
@@ -2092,7 +2089,7 @@ public class DeviceEditActivity extends SimActivity {
             chosen.add(p);
         }
         if (chosen.isEmpty()) {
-            toast(skipped > 0 ? "没有可写入的映射（" + skipped + " 条未确认）" : "没有勾选任何映射");
+            Toasts.show(this, skipped > 0 ? "没有可写入的映射（" + skipped + " 条未确认）" : "没有勾选任何映射");
             return;
         }
         try {
@@ -2103,7 +2100,7 @@ public class DeviceEditActivity extends SimActivity {
             // 再点页面「保存」，看上去既不结束也不回退。
             HaBridge.setHaMap(dev, merged);
             refreshMappingSections();
-            toast("已生成 " + chosen.size() + " 条映射并写入设备"
+            Toasts.show(this, "已生成 " + chosen.size() + " 条映射并写入设备"
                     + (skipped > 0 ? "（跳过 " + skipped + " 条未确认）" : "")
                     + (mergedSlots > 0 ? "（其中 " + mergedSlots + " 档 HA 分不出，已并到相邻档）" : "")
                     + "，点右上「保存」生效");
@@ -2111,7 +2108,7 @@ public class DeviceEditActivity extends SimActivity {
             haMapAfterWrite = null;   // 只收尾一次
             if (after != null) after.run();
         } catch (Throwable t) {
-            toast("生成 haMap 失败：" + t.getMessage());
+            Toasts.show(this, "生成 haMap 失败：" + t.getMessage());
         }
     }
 
@@ -2128,7 +2125,7 @@ public class DeviceEditActivity extends SimActivity {
                                    final List<HaEntity> all) {
         final List<HaEntity> cands = HaAutoMapper.repointCandidates(p, all, 0);
         if (cands.isEmpty()) {
-            toast(p.readOnly ? "HA 里没有可用的 sensor / number 实体可换"
+            Toasts.show(this, p.readOnly ? "HA 里没有可用的 sensor / number 实体可换"
                     : "HA 里没有同域的实体可换（开关只能换开关，下拉只能换下拉）");
             return;
         }
@@ -2316,7 +2313,7 @@ public class DeviceEditActivity extends SimActivity {
             }
         }
         if (candidates.isEmpty()) {
-            toast("HA 里没有 number / input_number / sensor 实体");
+            Toasts.show(this, "HA 里没有 number / input_number / sensor 实体");
             return;
         }
         java.util.Collections.sort(candidates, (a, b) -> a.id.compareToIgnoreCase(b.id));
@@ -2452,7 +2449,7 @@ public class DeviceEditActivity extends SimActivity {
     private void pickRealDevice() {
         final List<RealRow> all = loadRealRows();
         if (all.isEmpty()) {
-            toast("还没读到米家真实设备。请打开米家首页让设备列表刷新一次，再回来选。");
+            Toasts.show(this, "还没读到米家真实设备。请打开米家首页让设备列表刷新一次，再回来选。");
             return;
         }
 
@@ -2519,7 +2516,7 @@ public class DeviceEditActivity extends SimActivity {
                             showRealDeviceList(subset, homeNames, picked);
                         } catch (Throwable t) {
                             // 不让异常把整个编辑页带走：至少给出可看懂的提示
-                            toast("打开设备列表失败：" + HookMsg(t));
+                            Toasts.show(this, "打开设备列表失败：" + HookMsg(t));
                         }
                     });
         });
@@ -2569,7 +2566,7 @@ public class DeviceEditActivity extends SimActivity {
                 out.add(r);
             }
         } catch (Throwable t) {
-            toast("真实设备清单解析失败：" + HookMsg(t));
+            Toasts.show(this, "真实设备清单解析失败：" + HookMsg(t));
         }
         return out;
     }
@@ -2620,7 +2617,7 @@ public class DeviceEditActivity extends SimActivity {
         } catch (Throwable t) {
             // v345 的降级列表只有昵称，用户反馈看不到型号/图标；这里改为同样走
             // addRealDeviceRow（型号+图标+家庭都在），并把异常原因显示出来便于定位。
-            toast("设备列表改用兼容样式：" + HookMsg(t));
+            Toasts.show(this, "设备列表改用兼容样式：" + HookMsg(t));
             final List<RealRow> fallback = new ArrayList<>(rows);
             RealRow none = new RealRow();
             none.did = "";
@@ -2730,7 +2727,7 @@ public class DeviceEditActivity extends SimActivity {
             fwdRealName = "";
             fwdMapField.setText("");
             refreshForwardSummary(null, null);
-            toast("已关闭转发");
+            Toasts.show(this, "已关闭转发");
         } else {
             dev.extra.put(ForwardBridge.K_FORWARD_DID, r.did);
             fwdRealModel = r.model;
@@ -2893,7 +2890,7 @@ public class DeviceEditActivity extends SimActivity {
         if (vals.isEmpty()) all.remove(canon);
         else all.put(canon, vals);
         boolean ok = VoiceRuleStore.saveAliases(this, all);
-        if (!ok) toast("别名保存失败（配置未就绪），设备其它改动已保存");
+        if (!ok) Toasts.show(this, "别名保存失败（配置未就绪），设备其它改动已保存");
     }
 
     /* ---------- v332 语音默认指令卡片（跟别名同理，按设备存） ---------- */
@@ -3020,7 +3017,7 @@ public class DeviceEditActivity extends SimActivity {
             if (!a.isEmpty() && !b.isEmpty()) all.put(a, b);
         }
         if (!VoiceRuleStore.saveDefaults(this, all)) {
-            toast("默认指令保存失败（配置未就绪），设备其它改动已保存");
+            Toasts.show(this, "默认指令保存失败（配置未就绪），设备其它改动已保存");
         }
     }
 

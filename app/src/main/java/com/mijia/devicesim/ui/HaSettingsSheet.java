@@ -95,8 +95,15 @@ public final class HaSettingsSheet {
                 cfg.haBaseUrl, InputType.TYPE_TEXT_VARIATION_URI);
         EditText token = field(box, "长期访问令牌", "HA → 个人资料 → 安全 → 长期访问令牌",
                 cfg.haToken, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        EditText poll = field(box, "轮询间隔（毫秒）", "1500",
+        EditText poll = field(box, "轮询间隔（毫秒，基础值）", "1500",
                 String.valueOf(cfg.haPollMs > 0 ? cfg.haPollMs : 1500L), InputType.TYPE_CLASS_NUMBER);
+        // v561：以前这一格只写「轮询间隔」，用户填 500 会以为熄屏也 0.5 秒刷一次。
+        // 实际还有两档硬编码下限，这里把「填的值只是基础频率」讲明白。
+        TextView pollHint = hint("填的是基础频率，下限 500 毫秒。实际不会比这更快，只会更慢："
+                + "息屏时最慢 10 秒一次，一台设备都没参与 HA 时退到 60 秒一次；"
+                + "HA 连续失败还会按 3/10/30/60 秒退避。", 12f, Ui.dp(act, Ui.SPACE_XS), Ui.dp(act, Ui.SPACE_S));
+        pollHint.setTextColor(Ui.DIM_COLOR);
+        box.addView(pollHint);
 
         // 测试连接：用输入框当前值直测，不依赖米家进程里的全局 token
         TextView testHint = hint("测试连接（用上方地址与令牌，无需先保存）", 13f, Ui.dp(act, Ui.SPACE_XL), Ui.dp(act, Ui.SPACE_XS));

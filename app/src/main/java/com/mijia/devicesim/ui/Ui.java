@@ -272,22 +272,6 @@ public final class Ui {
     }
 
     /**
-     * v560：只有一个「好」的提示框。
-     *
-     * <p>「模块未启用」「Provider 不可达」「已复制」这类纯告知，以前要么手写 Builder
-     * 放一个「确定」、要么干脆只弹个 Toast 结果用户没看清。统一到这里：一颗按钮、
-     * 文案固定「好」，不用再纠结写确定还是知道了。</p>
-     */
-    public static void notice(android.content.Context act, CharSequence title, CharSequence msg) {
-        if (act == null) return;
-        androidx.appcompat.app.AlertDialog.Builder b =
-                new androidx.appcompat.app.AlertDialog.Builder(act);
-        if (title != null && title.length() > 0) b.setTitle(title);
-        if (msg != null && msg.length() > 0) b.setMessage(msg);
-        b.setPositiveButton(android.R.string.ok, null).setCancelable(true).show();
-    }
-
-    /**
      * v549：单选列表弹窗的唯一入口。
      *
      * <p>行菜单、选择家庭/房间/网关、恢复哪一版、导入来源……原先 18 处各写一份

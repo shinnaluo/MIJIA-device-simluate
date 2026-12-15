@@ -18,6 +18,8 @@
 
     <application
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:networkSecurityConfig="@xml/network_security_config"
@@ -69,7 +71,6 @@
             android:name="com.mijia.devicesim.ui.MainActivity"
             android:configChanges="uiMode|orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:exported="true"
-            android:label="@string/app_name"
             android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -113,8 +114,6 @@
             android:label="@string/title_debug_panel"
             android:parentActivityName="com.mijia.devicesim.ui.MainActivity" />
 
-        <!-- 语音指令表可视化：口令→效果对照 + Hook 实测诊断 -->
-
         <!-- 一键体检：把配了没生效的常见原因做成自动检查 -->
         <activity
             android:name="com.mijia.devicesim.ui.HealthActivity"
@@ -128,7 +127,7 @@
             android:name="com.mijia.devicesim.ui.HaOverviewActivity"
             android:configChanges="uiMode|orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:exported="false"
-            android:label="HA 映射总览"
+            android:label="@string/title_ha_overview"
             android:parentActivityName="com.mijia.devicesim.ui.MainActivity" />
 
         <!-- v458：Shell 命令生成（模拟/真设备功能 → content call / am broadcast 一行命令） -->
@@ -136,7 +135,7 @@
             android:name="com.mijia.devicesim.ui.ShellCommandActivity"
             android:configChanges="uiMode|orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:exported="false"
-            android:label="生成米家Shell命令"
+            android:label="@string/title_shell_command"
             android:parentActivityName="com.mijia.devicesim.ui.MainActivity" />
 
         <!-- v469：红外抓码 → 生成 service call 命令 -->
@@ -144,7 +143,7 @@
             android:name="com.mijia.devicesim.ui.IrShellCommandActivity"
             android:configChanges="uiMode|orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:exported="false"
-            android:label="生成红外Shell命令"
+            android:label="@string/title_ir_shell_command"
             android:parentActivityName="com.mijia.devicesim.ui.MainActivity" />
 
     </application>

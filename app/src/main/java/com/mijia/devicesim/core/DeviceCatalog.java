@@ -373,13 +373,6 @@ public final class DeviceCatalog {
         dir.delete();
     }
 
-    /** 同步快照是否已经是分片形态（老版本留下的是单份 details-synced.bin）。*/
-    public static boolean hasSyncedDetails(Context ctx) {
-        File dir = syncedDir(ctx);
-        File[] kids = dir.listFiles();
-        return kids != null && kids.length > 0;
-    }
-
     private static DeviceCatalog tryCache(Context ctx) {
         File f = cacheFile(ctx);
         if (!f.isFile() || f.length() == 0) return null;

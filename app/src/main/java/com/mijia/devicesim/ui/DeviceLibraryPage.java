@@ -109,8 +109,14 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
 
     /** v560：浏览范围 0 = 全部，1 = 只看收藏，2 = 按最近使用排序（只当「最近」视图看）。*/
     private int scope = 0;
-    /** 最近视图里只列最近用过的这些型号；每次刷新时重读一次，别每行都读文件。*/
+    /** 收藏/最近的快照：刷新时复用，只有真改过（收藏、清空最近）才重读文件。*/
     private ModelFavStore.Snapshot fav;
+    /** 快照是否过期；v561 起不再每次刷新都读两遍 model-fav.json。*/
+    private boolean favDirty = true;
+    /** 搜索防抖：和首页同一个 150ms 口径，打字时不每键都全量匹配 12,160 条。*/
+    private final android.os.Handler searchUi =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable searchApply = this::refresh;
 
     /** 排序字段：1 = 名称，2 = 上市时间；默认就是上市时间。*/
     private int sortField = 2;
@@ -168,7 +174,9 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
 
             @Override
             public void afterTextChanged(Editable e) {
-                refresh();
+                // v561：150ms 内的连续输入合成一次刷新（首页也是这个口径）
+                searchUi.removeCallbacks(searchApply);
+                searchUi.postDelayed(searchApply, 150L);
             }
         });
 
@@ -627,7 +635,10 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
             }
         }
 
-        fav = ModelFavStore.Snapshot.of(this);
+        if (fav == null || favDirty) {
+            fav = ModelFavStore.Snapshot.of(this);
+            favDirty = false;
+        }
         if (scope == 1) {
             // 收藏视图：只留收藏里的，顺序仍走当前排序（收藏本身没有「先后」的含义）
             List<DeviceCatalog.Item> keep = new ArrayList<>();
@@ -1395,7 +1406,7 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
                 items, (d, which) -> {
                     if (which == 0) {
                         boolean now = ModelFavStore.toggleFav(this, model);
-                        Toasts.show(this, getString(now ? R.string.action_fav_add : R.string.action_fav_remove));
+                        Toasts.show(this, getString(now ? R.string.msg_fav_added : R.string.msg_fav_removed));
                         refreshScopeCount();
                     } else if (which == 1) openDetail(item);
                     else if (which == 2) createDeviceWith(model);
@@ -1410,12 +1421,18 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
      * 建/刷新/匹配这些仍留在长按菜单里，免得三点菜单又变成一长串。
      */
     private void showQuickMenu(DeviceCatalog.Item item) {
+        final boolean isFav = ModelFavStore.isFav(this, item.model);
         String[] items = {
+                getString(isFav ? R.string.action_fav_remove : R.string.action_fav_add),
                 getString(R.string.title_device_detail),
                 getString(R.string.action_delete_spec),
         };
         Ui.list(this, item.name.isEmpty() ? item.model : item.name, items, (d, which) -> {
-            if (which == 0) openDetail(item);
+            if (which == 0) {
+                boolean now = ModelFavStore.toggleFav(this, item.model);
+                Toasts.show(this, getString(now ? R.string.msg_fav_added : R.string.msg_fav_removed));
+                refreshScopeCount();
+            } else if (which == 1) openDetail(item);
             else deleteImportedSpec(item.model);
         });
     }
@@ -1431,7 +1448,11 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
 
     /** 收藏/最近变过：只把三颗药丸的数字与高亮刷一遍，列表该重排时由调用方 refresh。*/
     private void refreshScopeCount() {
-        fav = ModelFavStore.Snapshot.of(this);
+        favDirty = true;
+        if (fav == null || favDirty) {
+            fav = ModelFavStore.Snapshot.of(this);
+            favDirty = false;
+        }
         updateScopeButtons();
         if (scope != 0) refresh();
     }

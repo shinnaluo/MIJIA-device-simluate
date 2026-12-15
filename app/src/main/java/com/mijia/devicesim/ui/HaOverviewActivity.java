@@ -154,6 +154,13 @@ public class HaOverviewActivity extends SimActivity {
         }
         root.addView(bar);
 
+        // v561：本页只摊平「映射绑得对不对」，Hook / HA 连通 / root 这些归体检页。
+        // 以前两边互不相认，排障要在菜单里来回找，这里给一条直达。
+        TextView toHealth = text("映射之外的问题（Hook 命中、HA 连通、root、状态漂移）→ 体检与调试", 12, false, C_SUB);
+        toHealth.setPadding(0, 0, 0, Ui.dp(this, Ui.SPACE_L));
+        toHealth.setOnClickListener(v -> startActivity(new Intent(this, HealthActivity.class)));
+        root.addView(toHealth);
+
         if (sum.shared.isEmpty() && sum.mapped == 0) {
             LinearLayout empty = Ui.card(this);
             empty.addView(text("还没有任何设备绑 HA 映射。", 13, true, C_TEXT));
@@ -623,8 +630,5 @@ public class HaOverviewActivity extends SimActivity {
         return Ui.text(this, s, sp, bold, color);
     }
 
-    private void toast(String s) {
-        Toasts.show(this, s);
-    }
 
 }
