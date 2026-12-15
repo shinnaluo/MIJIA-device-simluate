@@ -175,10 +175,37 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         return mScroll;
     }
 
-    /** 重新读取并渲染（口令表可能在「生成」或喊话后变化）。*/    private void render() {
+    /**
+     * 重新读取并渲染（口令表可能在「生成」或喊话后变化）。
+     *
+     * <p>v572：以前这里同步 {@code VoiceRuleStore.read()} 读一遍整表、状态卡里再
+     * {@code rawSnapshot()} 读一遍，而这个方法在页面上有 15 个调用点，全在主线程。
+     * 现在改走 {@link VoiceTableCache}：命中缓存（2 秒内）直接建；没有就先放一行
+     * 「正在读口令表…」，后台读完再建整页 —— 点一下「停用」不会再在主线程读两遍表。</p>
+     */
+    private void render() {
         mList.removeAllViews();
         mFilterViews.clear();
         mFilterTexts.clear();
+
+        VoiceRuleStore.Snapshot hit = VoiceTableCache.peek();
+        if (hit != null) {
+            buildPage(hit);
+            return;
+        }
+        TextView loading = text(getString(R.string.msg_loading_table), 13, false, C_SUB);
+        loading.setPadding(0, Ui.dp(host, Ui.SPACE_XL), 0, Ui.dp(host, Ui.SPACE_XL));
+        mList.addView(loading);
+        VoiceTableCache.load(this, snap -> {
+            if (host.isFinishing() || host.isDestroyed()) return;
+            mList.removeAllViews();
+            buildPage(snap);
+        });
+    }
+
+    /** 拿到一份口令表后整页重建（纯 UI，不碰 IO）。*/
+    private void buildPage(VoiceRuleStore.Snapshot snap) {
+        VoiceRuleStore.Config cfg = snap.config;
 
         // 页面开头一段功能说明：先讲清这一页是「说什么 → 控制什么」的对照表，
         // 再放生成 / 导出这些动作，第一次进来的人不用靠猜
@@ -194,8 +221,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         mList.addView(intro);
 
         buildActionBar();
-        VoiceRuleStore.Config cfg = VoiceRuleStore.read(this);
-        buildStatusCard(cfg);
+        buildStatusCard(cfg, snap.raw);
         mList.addView(aliasCard(cfg));
         mList.addView(defaultsCard(cfg));
         mList.addView(probeCard(cfg));
@@ -248,7 +274,8 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
     }
 
     /** 状态卡：默认折叠，三角在卡片最右侧（v332）。*/
-    private void buildStatusCard(VoiceRuleStore.Config cfg) {
+    /** @param raw 生效那份表的原文（v572：由 {@link VoiceTableCache} 一并给出，不再二次读盘）*/
+    private void buildStatusCard(VoiceRuleStore.Config cfg, String raw) {
         // ---- 状态卡：v332 默认折叠，三角挪到卡片最右侧（不再贴在「状态」二字后面）----
         LinearLayout card = card();
         LinearLayout head = new LinearLayout(this);
@@ -289,11 +316,12 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         statusBody.addView(kv("默认指令", cfg.defaults.isEmpty() ? "无"
                 : cfg.defaults.size() + " 条"));
         // v557：别只报条数，直接说「够不够用 / 是不是过期」；有缺口给一键补齐
+        // v572：判定从「配置时间戳」改成「清单比对」——改名（口令已同步）、停用一台设备
+        // 都会刷新 config.updatedAt，以前一律报「表过期」还弹出「一键补齐」，点了就重生成整表。
         SimConfig devCfg = ConfigRepository.current();
         long cfgAt = devCfg == null ? 0L : devCfg.updatedAt;
         VoiceHealth.Report health = VoiceHealth.check(
-                devCfg == null ? null : devCfg.devices,
-                VoiceRuleStore.rawSnapshot(this), cfgAt);
+                devCfg == null ? null : devCfg.devices, raw, cfgAt);
         statusBody.addView(kv("覆盖设备", health.deviceTotal == 0 ? "没有启用设备"
                 : health.covered + "/" + health.deviceTotal
                 + (health.missing > 0 ? "（缺 " + health.missing + " 台）" : "")));
@@ -302,7 +330,16 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
             String names = TextUtils.join("、", health.missingNames);
             statusBody.addView(kv("缺口令设备", names, 12));
         }
-        if (health.hasIssue() && !health.emptyTable) {
+        if (health.orphanDeleted > 0) {
+            statusBody.addView(kv("失效口令", health.orphanDeleted
+                    + " 条指向已删除的设备，喊了不会有反应，可在「逐条维护」里删掉", 12));
+        }
+        if (health.orphanDisabled > 0) {
+            statusBody.addView(kv("暂停设备的命令", health.orphanDisabled
+                    + " 条指向已停用的设备（设备重新启用后即恢复生效）", 12));
+        }
+        // 只有「真的缺点令」才给补齐：孤儿口令补不回来，配置时间戳变新也不必重生成整表
+        if (health.missing > 0 && !health.emptyTable) {
             Button fix = button("一键补齐缺失口令");
             fix.setOnClickListener(v -> Ui.confirm(host, "补齐缺失口令",
                     "保留现有口令，只给没有口令的启用设备追加；生成前自动备份。",
@@ -695,7 +732,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
      * 适合「先歇一阵子」而不想丢配置的场景；写回同样吃「回退到备份」。
      */
     private void doSetEnabled(VoiceRuleStore.Rule r, boolean enabled) {
-        String json = currentVoiceJson();
+        String json = tableRawOrDefault();
         if (json == null || json.trim().isEmpty()) {
             Toasts.show(this, "读不到口令表，先点刷新");
             return;
@@ -706,13 +743,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
             render();
             return;
         }
-        if (!VoiceRuleStore.write(this, out)) {
-            Toasts.show(this, Ui.saveFail(this, R.string.what_save));
-            return;
-        }
-        VoiceRuleStore.notifyChanged(this);
-        render();
-        Toasts.show(this, enabled
+        writeTableAsync(out, enabled
                 ? "已启用「" + r.phrase + "」"
                 : "已停用「" + r.phrase + "」，喊它不再触发，随时能再打开");
     }
@@ -756,7 +787,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
             Toasts.show(this, "新说法最多 " + VoiceRuleEdit.MAX_PHRASE_LEN + " 字");
             return;
         }
-        String json = currentVoiceJson();
+        String json = tableRawOrDefault();
         if (json == null || json.trim().isEmpty()) {
             Toasts.show(this, "读不到口令表，先点刷新");
             return;
@@ -771,13 +802,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
             render();
             return;
         }
-        if (!VoiceRuleStore.write(this, out)) {
-            Toasts.show(this, "写不进去：配置通道不可用");
-            return;
-        }
-        VoiceRuleStore.notifyChanged(this);
-        render();
-        Toasts.show(this, "已改：「" + r.phrase + "」→「" + np + "」");
+        writeTableAsync(out, "已改：「" + r.phrase + "」→「" + np + "」");
     }
 
     private void askDelete(final VoiceRuleStore.Rule r) {
@@ -788,7 +813,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
     }
 
     private void doDelete(VoiceRuleStore.Rule r) {
-        String json = currentVoiceJson();
+        String json = tableRawOrDefault();
         if (json == null || json.trim().isEmpty()) {
             Toasts.show(this, "读不到口令表，先点刷新");
             return;
@@ -799,13 +824,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
             render();
             return;
         }
-        if (!VoiceRuleStore.write(this, out)) {
-            Toasts.show(this, "写不进去：配置通道不可用");
-            return;
-        }
-        VoiceRuleStore.notifyChanged(this);
-        render();
-        Toasts.show(this, "已删「" + r.phrase + "」，可点「回退到备份」撤销");
+        writeTableAsync(out, "已删「" + r.phrase + "」，可点「回退到备份」撤销");
     }
 
     /** 一条规则 = 一张小卡（分组识别失败时的兜底）。*/
@@ -1451,6 +1470,46 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
     private boolean mImportBatch = false;
 
     /** 当前生效的 voice.json 原文（root 文件 → Provider → 镜像，和生成器同一套读法）。*/
+    /**
+     * 现表原文：优先用刚画页面时 {@link VoiceTableCache} 读到的那份，省掉一次
+     * 「root 文件 → Provider → 镜像」三跳读盘（v572）。
+     */
+    private String tableRawOrDefault() {
+        VoiceRuleStore.Snapshot snap = VoiceTableCache.peek();
+        if (snap != null && snap.raw != null && !snap.raw.trim().isEmpty()) return snap.raw;
+        return currentVoiceJson();
+    }
+
+    /**
+     * v572：写口令表挪到后台。
+     *
+     * <p>改一条 / 停用 / 删一条，以前在 UI 线程上要过 5 次 IO：读现表、再读一次当撤销快照、
+     * 写撤销镜像、写 Provider、写 root 文件 + 镜像。表大了（几百条）能明显顿一下。
+     * 现在整串都在 {@code voice-table-write} 线程里，写完回主线程重画。</p>
+     */
+    private void writeTableAsync(final String json, final String okMsg) {
+        final android.content.Context app = host.getApplicationContext();
+        new Thread(() -> {
+            boolean ok;
+            try {
+                ok = VoiceRuleStore.write(app, json);
+                if (ok) VoiceRuleStore.notifyChanged(app);
+            } catch (Throwable t) {
+                ok = false;
+            }
+            final boolean done = ok;
+            host.runOnUiThread(() -> {
+                if (host.isFinishing() || host.isDestroyed()) return;
+                if (!done) {
+                    Toasts.show(VoiceRulesPage.this, "写不进去：配置通道不可用");
+                    return;
+                }
+                render();
+                if (okMsg != null) Toasts.show(VoiceRulesPage.this, okMsg);
+            });
+        }, "voice-table-write").start();
+    }
+
     private String currentVoiceJson() {
         String json = ConfigChannel.rootFile(VoiceRuleStore.FILE_VOICE);
         if (json == null || json.trim().isEmpty()) {
