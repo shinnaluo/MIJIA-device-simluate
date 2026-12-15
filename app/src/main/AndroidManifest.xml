@@ -6,9 +6,15 @@
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Android 11+ 包可见性：App 内「同步米家目录」要读米家 APK 自带的 assets -->
+    <!--
+      Android 11+ 包可见性：
+      · com.xiaomi.smarthome —— 「同步米家目录」要读米家 APK 自带的 assets，也要判断装没装；
+      · com.duokan.phone.remotecontroller —— 红外命令页的「打开万能遥控」用
+        getLaunchIntentForPackage 拉起来，不声明就一直返回 null（明明装了也提示「没找到」）。
+    -->
     <queries>
         <package android:name="com.xiaomi.smarthome" />
+        <package android:name="com.duokan.phone.remotecontroller" />
     </queries>
 
     <!-- 从 miot-spec.org 拉取型号 spec（Phase 0 素材扩充）-->

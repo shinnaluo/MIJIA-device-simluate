@@ -1176,8 +1176,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
 
     private void confirmDelete(final SimDevice d) {
         Ui.confirm(this, null,
-                getString(R.string.confirm_delete_title) + "\n" + d.name + " / " + d.did
-                        + "\n\n删除 = 云端解绑，关联自动化会失效；删错了可点「撤销」，设备和关联口令会一起回来。",
+                DeviceActions.deleteConfirmText(this, d),
                 getString(R.string.action_delete), () -> {
                     DeviceActions.DeleteReceipt receipt = DeviceActions.delete(this, cfg, d);
                     if (receipt == null) {
@@ -1213,7 +1212,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         // 而这个视图恰恰是拖拽被禁掉的那个，等于房间内的顺序完全没法调。
         String[] items = {
                 getString(R.string.title_device_detail),
-                d.pinned ? "取消置顶" : "置顶（排序时也留在最前）",
+                d.pinned ? getString(R.string.action_unpin) : getString(R.string.action_pin),
                 "上移一位" + (roomView ? "（同房间内）" : ""),
                 "下移一位" + (roomView ? "（同房间内）" : ""),
                 "复制到…（新设备 / 同型号已有）",
@@ -3166,8 +3165,15 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                         String[] meta = groupMeta.get(e.getKey());
                         String home = meta == null ? "" : meta[0];
                         String room = meta == null ? Consts.DEFAULT_ROOM : meta[1];
+                        // v566：搜索时这里是「筛过之后」的台数。以前一律写「N 台」，
+                        // 明明房间里 12 台、搜完只剩 2 台，组头也照样说「2 台」，
+                        // 看着像设备被删了。搜索态明确标出来。
+                        boolean filtering = filter != null && !filter.isEmpty();
+                        String count = filtering
+                                ? getString(R.string.room_group_count_filtered, list.size())
+                                : getString(R.string.room_group_count, list.size());
                         rows.add(new Row(DeviceOrder.groupTitle(orderLayout, home, room, withHome)
-                                + "　" + list.size() + " 台", room, home, null));
+                                + "　" + count, room, home, null));
                         for (SimDevice d : list) rows.add(new Row(null, null, null, d));
                     }
                 } else {
@@ -3453,8 +3459,17 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                     return;
                 }
                 if (device != null && device.enabled != checked) {
+                    // v566：单台启停也进撤销栈。批量启停一直能退，行尾开关却不能，
+                    // 而它比批量更容易误触（手指就在行的右端）。
                     device.enabled = checked;
-                    persist();
+                    persistQuiet();
+                    BatchUndo undo = new BatchUndo(getString(checked
+                            ? R.string.undo_enable_device : R.string.undo_disable_device,
+                            device.name));
+                    undo.enabled.put(device.did, !checked);
+                    pushUndo(undo);
+                    showUndoBar();
+                    refreshStatus();
                 }
             });
         }

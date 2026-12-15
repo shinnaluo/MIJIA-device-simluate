@@ -6,6 +6,7 @@ package com.mijia.devicesim.ui;
 
 import android.app.Activity;
 
+import com.mijia.devicesim.R;
 import com.mijia.devicesim.core.ConfigChannel;
 import com.mijia.devicesim.core.Toasts;
 import com.mijia.devicesim.core.HaOverview;
@@ -60,6 +61,20 @@ public final class DeviceActions {
      *
      * @return 成功返回回执；配置写不进去返回 null
      */
+    /**
+     * v566：删除确认的统一口径 —— 首页行菜单 / 批量栏 / 详情页「更多」共用这一份。
+     *
+     * <p>以前两处各写一段：首页说「云端解绑、关联自动化失效」，详情页只说「移除、清本地状态」。
+     * 同一个删除按钮给出两种后果，用户在详情页删完才发现自动化挂了。</p>
+     */
+    public static String deleteConfirmText(Activity act, SimDevice d) {
+        if (act == null || d == null) return "";
+        String did = d.did == null || d.did.trim().isEmpty() ? "/" : d.did;
+        return act.getString(R.string.confirm_delete_title) + "\n"
+                + d.name + " / " + did + "\n\n"
+                + act.getString(R.string.confirm_delete_body);
+    }
+
     public static DeleteReceipt delete(Activity act, SimConfig cfg, SimDevice d) {
         List<DeleteReceipt> one = deleteMany(act, cfg,
                 java.util.Collections.singletonList(d));

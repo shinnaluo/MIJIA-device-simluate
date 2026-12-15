@@ -308,6 +308,15 @@ public class DeviceDetailActivity extends SimActivity {
         SimConfig cfg = UiBackend.config();
         SimDevice dev = cfg == null ? null : cfg.findByDid(did);
         if (dev == null) return;
+        // v566：总开关关着时，改单台启用没有任何意义（米家那边整片设备都不注入）。
+        // 首页行尾开关早就这么拦了，这里以前照改不误 —— 同一个开关两套规则。
+        if (!cfg.injectEnabled) {
+            statusFilling = true;
+            b.statusEnable.setChecked(dev.enabled);
+            statusFilling = false;
+            Toasts.show(this, getString(R.string.msg_inject_off_hint));
+            return;
+        }
         boolean before = dev.enabled;
         dev.enabled = checked;
         if (!UiBackend.save(this, cfg)) {
@@ -319,6 +328,11 @@ public class DeviceDetailActivity extends SimActivity {
             return;
         }
         ConfigChannel.notifyConfigChanged(this);
+        // v566：和「批量启停」一样进撤销栈（交给首页认领），单台开关也能退回
+        MainActivity.BatchUndo undo = new MainActivity.BatchUndo(getString(checked
+                ? R.string.undo_enable_device : R.string.undo_disable_device, dev.name));
+        undo.enabled.put(dev.did, before);
+        UndoStore.savePending(this, undo, null);
         b.statusSummary.setText(checked ? R.string.detail_status_enabled
                 : R.string.detail_status_disabled);
     }
@@ -446,18 +460,24 @@ public class DeviceDetailActivity extends SimActivity {
             Toasts.show(this, "这台设备已不在配置里");
             return;
         }
-        // 顺序与首页行菜单保持一致：先看（历史）→ 再改（重置）→ 再搬（导出/置顶）→ 最后删
+        // v566：顺序照抄首页行菜单的交集（置顶 → 导出 → 历史 → 重置 → 删除）。
+        // 以前这里是 历史 → 重置 → 导出 → 置顶 → 删除，同一批动作在两处位置不同，
+        // 靠肌肉记忆操作会点到隔壁那一项（尤其末尾的删除）。
         // v564：映射复制挪到「复制到…」按钮里，这里不再重复出现
         Ui.list(this, getString(R.string.detail_more_title), new String[]{
+                dev.pinned ? getString(R.string.action_unpin) : getString(R.string.action_pin),
+                getString(R.string.action_export_device),
                 getString(R.string.action_history),
                 getString(R.string.action_reset_state),
-                getString(R.string.action_export_device),
-                dev.pinned ? "取消置顶" : "置顶（排序时也留在最前）",
                 getString(R.string.action_delete)
         }, (dialog, which) -> {
             if (which == 0) {
-                DeviceHistoryDialog.show(this, dev);
+                togglePinThis(dev);
             } else if (which == 1) {
+                exportThis(dev);
+            } else if (which == 2) {
+                DeviceHistoryDialog.show(this, dev);
+            } else if (which == 3) {
                 Ui.confirm(this, getString(R.string.action_reset_state),
                         "只清本地状态，不动配置和 HA 映射；重启米家后会按初始值重新起。"
                                 + "\n\n重置后可以点首页底部的「撤销」整份还原。",
@@ -475,10 +495,6 @@ public class DeviceDetailActivity extends SimActivity {
                             renderStatusCard();
                             Toasts.show(this, getString(R.string.msg_detail_state_reset));
                         }, null);
-            } else if (which == 2) {
-                exportThis(dev);
-            } else if (which == 3) {
-                togglePinThis(dev);
             } else if (which == 4) {
                 deleteThis();
             }
@@ -589,10 +605,10 @@ public class DeviceDetailActivity extends SimActivity {
             Toasts.show(this, "这台设备已不在配置里");
             return;
         }
+        // v566：文案与首页共用一份（DeviceActions.deleteConfirmText），不再各写一段
         Ui.confirm(this, "删除「" + src.name + "」",
-                "会从模块配置里移除这台模拟设备，并清掉本地状态和指向它的语音口令；"
-                        + "删错了可回列表点「撤销」。",
-                "删除", null, () -> {
+                DeviceActions.deleteConfirmText(this, src),
+                getString(R.string.action_delete), null, () -> {
                     DeviceActions.DeleteReceipt receipt = DeviceActions.delete(this, cfg, src);
                     if (receipt == null) {
                         Toasts.show(this, "删除失败：配置写不进去");
