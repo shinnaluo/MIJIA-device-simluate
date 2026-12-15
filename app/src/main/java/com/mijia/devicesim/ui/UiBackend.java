@@ -8,6 +8,7 @@ package com.mijia.devicesim.ui;
 import android.content.Context;
 import android.net.Uri;
 
+import com.mijia.devicesim.core.Bg;
 import com.mijia.devicesim.R;
 import com.mijia.devicesim.core.TimeFmt;
 import com.mijia.devicesim.core.ConfigChannel;
@@ -304,12 +305,12 @@ final class UiBackend {
             return;
         }
         final Context app = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
-        new Thread(() -> {
+        Bg.io("export-writer", () -> {
             final boolean ok = writeText(app, uri, text);
             new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
                 if (then != null) then.accept(ok);
             });
-        }, "export-writer").start();
+        });
     }
 
     static boolean writeText(Context ctx, Uri uri, String text) {
@@ -363,7 +364,7 @@ final class UiBackend {
                                final java.util.function.Consumer<String> ok,
                                final Runnable tooLarge) {
         final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
-        new Thread(() -> {
+        Bg.io("import-reader", () -> {
             final boolean[] big = new boolean[1];
             final String text = readTextCapped(ctx, uri, maxBytes, big);
             h.post(() -> {
@@ -373,7 +374,7 @@ final class UiBackend {
                 }
                 if (ok != null) ok.accept(text);
             });
-        }, "import-reader").start();
+        });
     }
 
     /** 超限时统一说这句话，免得几个页面几种说法。*/

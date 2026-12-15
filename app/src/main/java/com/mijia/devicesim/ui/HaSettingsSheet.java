@@ -15,6 +15,7 @@ import android.widget.TextView;
 import androidx.appcompat.widget.SwitchCompat;
 import androidx.core.content.ContextCompat;
 
+import com.mijia.devicesim.core.Bg;
 import com.mijia.devicesim.R;
 import com.mijia.devicesim.bridge.HaBridge;
 import com.mijia.devicesim.core.ConfigChannel;
@@ -124,7 +125,7 @@ public final class HaSettingsSheet {
             final String t = token.getText().toString().trim();
             testResult.setText("正在测试…");
             testResult.setTextColor(Ui.DIM_COLOR);
-            new Thread(() -> {
+            Bg.io("ha-state-sync", () -> {
                 final HaBridge.TestResult r = HaBridge.testConnection(u, t);
                 act.runOnUiThread(() -> {
                     btnTest.setEnabled(true);
@@ -132,7 +133,7 @@ public final class HaSettingsSheet {
                     testResult.setTextColor(r.ok ? Ui.OK_COLOR : Ui.ERR_COLOR);
                     refreshHealth(healthLine);
                 });
-            }, "ha-state-sync").start();
+            });
         });
 
         // 手动同步所有 HA 映射设备：真正的拉取在米家进程做（回写要落那份内存状态机），
@@ -259,7 +260,7 @@ public final class HaSettingsSheet {
                 tries[0]++;
                 // v571：这一拍原来是主线程跨进程读整份流水，8 拍就是 8 次卡顿。
                 // 现在每拍丢到后台读，结果回主线程再决定要不要继续。
-                new Thread(() -> {
+                Bg.io("ha-sync-poll", () -> {
                     final String hit = findRefreshEntry(act, issuedAt);
                     act.runOnUiThread(() -> {
                         if (act.isFinishing()) return;
@@ -273,7 +274,7 @@ public final class HaSettingsSheet {
                         }
                         h.postDelayed(tick[0], 800L);
                     });
-                }, "ha-sync-poll").start();
+                });
             }
         };
         h.postDelayed(tick[0], 800L);

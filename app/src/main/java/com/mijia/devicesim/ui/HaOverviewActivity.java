@@ -18,6 +18,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 
+import com.mijia.devicesim.core.Bg;
 import com.mijia.devicesim.core.ConfigChannel;
 import com.mijia.devicesim.core.ConfigRepository;
 import com.mijia.devicesim.bridge.HaBridge;
@@ -456,7 +457,7 @@ public class HaOverviewActivity extends SimActivity {
         }
         btn.setEnabled(false);
         btn.setText(getString(com.mijia.devicesim.R.string.verify_progress, 0, plans.size()));
-        new Thread(() -> {
+        Bg.io("ha-probe-overview", () -> {
             final StringBuilder sb = new StringBuilder();
             int pass = 0;
             for (int i = 0; i < plans.size(); i++) {
@@ -491,7 +492,7 @@ public class HaOverviewActivity extends SimActivity {
                     Ui.info(this, "校验结果（" + row.device.name + "）", sb.toString().trim());
                 }
             });
-        }, "ha-probe-overview").start();
+        });
     }
 
     private List<SimDevice> cfgDevices() {

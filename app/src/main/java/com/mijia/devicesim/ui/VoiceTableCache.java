@@ -8,6 +8,7 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 
+import com.mijia.devicesim.core.Bg;
 import com.mijia.devicesim.voice.VoiceRuleStore;
 
 import java.util.ArrayList;
@@ -73,7 +74,7 @@ final class VoiceTableCache {
             sWaiting = new ArrayList<>(2);
             sWaiting.add(cb);
         }
-        new Thread(() -> {
+        Bg.io("voice-table-read", () -> {
             VoiceRuleStore.Snapshot snap;
             long gen;
             try {
@@ -106,7 +107,7 @@ final class VoiceTableCache {
                     }
                 }
             });
-        }, "voice-table-read").start();
+        });
     }
 
     /** 主动作废：刚写过口令表（生成 / 改单条 / 停用 / 导入 / 回退）之后必须调。*/

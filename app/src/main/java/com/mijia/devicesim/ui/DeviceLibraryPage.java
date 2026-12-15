@@ -5,6 +5,7 @@
  */
 package com.mijia.devicesim.ui;
 
+import com.mijia.devicesim.core.Bg;
 import com.mijia.devicesim.core.TimeFmt;
 import com.mijia.devicesim.core.Toasts;
 
@@ -377,7 +378,7 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
             return;
         }
         b.libraryHint.setText(R.string.msg_catalog_loading);
-        new Thread(() -> {
+        Bg.io("catalog-loader", () -> {
             DeviceCatalog loaded = null;
             String error = null;
             try {
@@ -395,7 +396,7 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
                     loadFallback(err == null ? "" : err);
                 }
             });
-        }, "catalog-loader").start();
+        });
     }
 
     private void onCatalogReady(DeviceCatalog ready) {
@@ -417,7 +418,7 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
         syncing = true;
         invalidateOptionsMenu();
         b.libraryHint.setText(R.string.msg_catalog_syncing);
-        new Thread(() -> {
+        Bg.io("catalog-sync", () -> {
             DeviceCatalog.SyncResult r = null;
             String error = null;
             try {
@@ -443,7 +444,7 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
                 onCatalogReady(ok.catalog);
                 Toasts.show(this, getString(R.string.msg_catalog_synced, ok.models, ok.mijiaVersion));
             });
-        }, "catalog-sync").start();
+        });
     }
 
     /**
@@ -487,7 +488,7 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
                     final String target = toDefault
                             ? CatalogUpdater.DEFAULT_URL : CatalogUpdater.sourceUrl(this);
                     Toasts.show(this, "正在检查这个地址…");
-                    new Thread(() -> {
+                    Bg.io("catalog-probe", () -> {
                         CatalogUpdater.Result pr = CatalogUpdater.probe(this, target);
                         runOnUiThread(() -> {
                             if (isFinishing() || isDestroyed()) return;
@@ -519,7 +520,7 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
                                         .show();
                             }
                         });
-                    }, "catalog-probe").start();
+                    });
                 })
                 .setNeutralButton("只用默认源", (d, w) -> {
                     try {
@@ -541,7 +542,7 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
         syncing = true;
         invalidateOptionsMenu();
         b.libraryHint.setText("正在从仓库检查型号库…");
-        new Thread(() -> {
+        Bg.io("catalog-update", () -> {
             CatalogUpdater.Result r = CatalogUpdater.update(this);
             if (r.ok) CatalogUpdater.setLastOrigin(this, "仓库");
             runOnUiThread(() -> {
@@ -559,7 +560,7 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
                 onCatalogReady(r.catalog);
                 Toasts.show(this, r.message);
             });
-        }, "catalog-update").start();
+        });
     }
 
     /** 删掉同步快照，回到 APK 里打包的那份（发版时由 tools/gen_catalog.mjs 生成）。*/
@@ -572,7 +573,7 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
         syncing = true;
         invalidateOptionsMenu();
         b.libraryHint.setText(R.string.msg_catalog_loading);
-        new Thread(() -> {
+        Bg.io("catalog-restore", () -> {
             DeviceCatalog built = null;
             String error = null;
             try {
@@ -597,7 +598,7 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
                 onCatalogReady(ok);
                 Toasts.show(this, R.string.msg_catalog_restored);
             });
-        }, "catalog-restore").start();
+        });
     }
 
     /** 目录资源坏了/丢了：退回旧的「已知型号」清单，至少还能按型号挑。*/
@@ -1371,7 +1372,7 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
      */
     void doExportSpecs(final Uri uri) {
         if (uri == null) return;
-        new Thread(() -> {
+        Bg.io("export-specs", () -> {
             String msg;
             try {
                 List<String> known = new ArrayList<>(SpecRepository.knownModels(host));
@@ -1395,7 +1396,7 @@ public class DeviceLibraryPage extends android.content.ContextWrapper {
             }
             final String finalMsg = msg;
             runOnUiThread(() -> Toasts.show(host, finalMsg));
-        }, "export-specs").start();
+        });
     }
 
     /* ---------- 行操作 ---------- */

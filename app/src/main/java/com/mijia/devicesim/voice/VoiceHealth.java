@@ -48,8 +48,15 @@ public final class VoiceHealth {
         public int ruleCount;
         /** 其中被单条停用的条数（不参与覆盖统计，也不进「有效口令」）。*/
         public int disabledCount;
-        /** 指向已删除设备的启用口令条数：喊了永远不会有反应。*/
+        /**
+         * 指向已删除设备的口令条数（含被单条停用的）：喊了永远不会有反应。
+         *
+         * <p>v573：口径与 {@code VoiceRuleStore.cleanDead} 对齐 —— 那边清理时不看 enabled，
+         * 这里如果只看启用，就会出现「体检说 3 条、语音页说 0 条」。</p>
+         */
         public int orphanDeleted;
+        /** 既没有 HA 目标、也没有本地转发的口令条数（含停用）：喊了同样不会有动作。*/
+        public int dangling;
         /** 指向「还在配置里、但已停用」的设备的启用口令条数：设备重新启用即恢复。*/
         public int orphanDisabled;
         /** 配置在表生成之后改过（仅提示，不据此要求重生成）。*/
@@ -57,19 +64,24 @@ public final class VoiceHealth {
         public boolean unknownTime;
         public boolean emptyTable;
 
+        /** 可以被「清理失效口令」一次摘掉的条数：与 cleanDead 的返回值同口径。*/
+        public int cleanable() {
+            return orphanDeleted + dangling;
+        }
+
         /**
-         * 是否「需要用户动手」。v572 起只在真的缺点令 / 有空表 / 有失效口令时为真：
-         * 时间戳变新、设备停用都不再算问题 —— 那两种情况下「一键补齐」什么也补不了。
+         * 是否「需要用户动手」。只在真的缺点令 / 有空表 / 有可清理的失效口令时为真：
+         * 时间戳变新、设备停用都不算问题 —— 那两种情况下按钮什么也补不了。
          */
         public boolean hasIssue() {
-            return missing > 0 || emptyTable || orphanDeleted > 0;
+            return missing > 0 || emptyTable || cleanable() > 0;
         }
 
         /** 一句话结论，给状态卡直接用。*/
         public String verdict() {
             if (emptyTable) return "还没有口令表";
             if (missing > 0) return "有 " + missing + " 台启用设备没有口令";
-            if (orphanDeleted > 0) return "表里有 " + orphanDeleted + " 条口令指向已删除的设备";
+            if (cleanable() > 0) return "表里有 " + cleanable() + " 条失效口令（清理后即可）";
             if (stale) return "配置改过，但启用设备都有口令（不必重生成）";
             if (unknownTime) return "旧版口令表，无法判断是否过期";
             return "与配置同步";
@@ -117,16 +129,21 @@ public final class VoiceHealth {
             for (int i = 0; i < rules.length(); i++) {
                 JSONObject o = rules.optJSONObject(i);
                 if (o == null) continue;
-                // 停用的口令喊不响，不能算进「这台设备已有口令」；
-                // 否则一台设备的几条口令全被停用，健康度还报「已覆盖」。
-                if (!o.optBoolean("enabled", true)) {
-                    r.disabledCount++;
-                    continue;
-                }
                 String phrase = o.optString("phrase", "");
-                if (!phrase.isEmpty()) phrases.add(phrase);
                 JSONObject lf = o.optJSONObject("localForward");
                 String did = lf == null ? "" : lf.optString("did", "");
+                boolean hasHa = !o.optString("service", "").trim().isEmpty()
+                        && !o.optString("entityId", "").trim().isEmpty();
+                boolean enabledRule = o.optBoolean("enabled", true);
+                if (!enabledRule) r.disabledCount++;
+                // 「喊了不会有动作」的两类，口径与 cleanDead 一致（不看 enabled）：
+                // ① 既没有 HA 目标也没有本地转发；② 本地转发指向配置里已经没有的设备。
+                if (!hasHa && did.isEmpty()) r.dangling++;
+                if (!did.isEmpty() && !allDids.contains(did)) r.orphanDeleted++;
+                // 覆盖统计只认启用规则：停用的口令喊不响，不能算「这台设备已有口令」，
+                // 否则一台设备的几条口令全被停用，健康度还报「已覆盖」。
+                if (!enabledRule) continue;
+                if (!phrase.isEmpty()) phrases.add(phrase);
                 if (!did.isEmpty()) {
                     forwardDids.add(did);
                     liveDids.add(did);
@@ -142,14 +159,12 @@ public final class VoiceHealth {
             }
         }
 
-        // 反向查：表里指向的设备是否还在
-        Set<String> deleted = new HashSet<>();
+        // 反向查：指向「还在配置里、但已停用」的设备的启用口令 = 休眠口令。
+        // 指向已删设备的在上面按条统计（同一个 did 可能有多条口令，逐条数才是用户要清的条数）。
         Set<String> dormant = new HashSet<>();
         for (String did : liveDids) {
-            if (!allDids.contains(did)) {
-                if (deleted.add(did)) r.orphanDeleted++;
-            } else if (!enabledDids.contains(did)) {
-                if (dormant.add(did)) r.orphanDisabled++;
+            if (allDids.contains(did) && !enabledDids.contains(did) && dormant.add(did)) {
+                r.orphanDisabled++;
             }
         }
 

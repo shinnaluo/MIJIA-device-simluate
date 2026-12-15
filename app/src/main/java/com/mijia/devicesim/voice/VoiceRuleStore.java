@@ -580,6 +580,17 @@ public final class VoiceRuleStore {
         return currentRaw(ctx);
     }
 
+    /**
+     * v573：口令表原文的唯一入口 —— 「root 文件 → Provider → 镜像」这套三跳读法
+     * 以前在三处各写了一遍（{@link #readSnapshot}、语音页、体检的诊断包），
+     * 谁改一处就漏一处。现在都走这里。
+     *
+     * @return 生效那份的原文；三路都空时返回 null
+     */
+    public static String rawOrDefault(Context ctx) {
+        return currentRaw(ctx);
+    }
+
     /** v549：把快照原样写回（含口令、别名、默认指令），并通知小爱侧重读。*/
     public static boolean restoreRaw(Context ctx, String json) {
         if (json == null || json.isEmpty()) return false;

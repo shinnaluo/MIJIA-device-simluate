@@ -30,6 +30,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.mijia.devicesim.R;
+import com.mijia.devicesim.core.Bg;
 import com.mijia.devicesim.core.ConfigChannel;
 import com.mijia.devicesim.core.ConfigRepository;
 import com.mijia.devicesim.core.Consts;
@@ -230,15 +231,64 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
         mList.addView(maintCard(cfg));
     }
 
+    /** 失效口令的构成说明，给状态卡那句话用。*/
+    private String describeDead(VoiceHealth.Report h) {
+        StringBuilder sb = new StringBuilder();
+        if (h.orphanDeleted > 0) sb.append(h.orphanDeleted).append(" 条指向已删除的设备");
+        if (h.dangling > 0) {
+            if (sb.length() > 0) sb.append("、");
+            sb.append(h.dangling).append(" 条没有控制目标");
+        }
+        return sb.length() == 0 ? "无需清理" : sb.toString();
+    }
+
+    /** 清理失效口令：与体检页同一套实现（VoiceRuleStore.cleanDead），写表在后台。*/
+    private void doCleanDead(int expected) {
+        Ui.confirm(host, "清理 " + expected + " 条失效口令",
+                "指向已删除设备的本地转发会被摘掉；既没有 HA 目标、又没有本地转发的整条口令会删掉。\n"
+                        + "清理前会保留上一版，可用「回退到备份」退回。",
+                "清理", () -> {
+                    final android.content.Context app = host.getApplicationContext();
+                    final SimConfig cfg = ConfigRepository.current();
+                    Bg.io("voice-clean-dead", () -> {
+                        final java.util.Set<String> dids = new java.util.HashSet<>();
+                        if (cfg != null) {
+                            for (SimDevice d : cfg.devices) {
+                                if (d.did != null) dids.add(d.did);
+                            }
+                        }
+                        final int n = VoiceRuleStore.cleanDead(app, dids, false);
+                        host.runOnUiThread(() -> {
+                            if (host.isFinishing() || host.isDestroyed()) return;
+                            Toasts.show(this, n > 0
+                                    ? "已清理 " + n + " 条"
+                                    : "没有可清理的口令，表可能刚变过");
+                            render();
+                        });
+                    });
+                });
+    }
+
     /** 顶部操作栏：刷新 / 生成，以及导出 / 导入 / 回退到备份（v448 从 9 颗压到 5 颗）。*/
     private void buildActionBar() {
         // ---- 顶部：操作栏 ----
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         Button btnRefresh = button("刷新");
+        // v573：以前这里只调 render()，而 render() 命中 2 秒缓存就直接拿旧表重建，
+        // 于是「刚导入 / 刚生成完点刷新」看不到变化，Toast 还照样说「已刷新」。
+        // 现在刷新 = 作废表缓存 + 作废流水缓存，都重读一遍再画。
         btnRefresh.setOnClickListener(v -> {
-            render();
-            Toasts.show(this, "已刷新");
+            Toasts.show(this, "正在重读…");
+            CallLogCache.invalidate();
+            VoiceTableCache.reload(this, snap -> {
+                if (host.isFinishing() || host.isDestroyed()) return;
+                mList.removeAllViews();
+                mFilterViews.clear();
+                mFilterTexts.clear();
+                buildPage(snap);
+                Toasts.show(this, "已刷新");
+            });
         });
         Button btnGen = button("生成语音指令表");
         btnGen.setOnClickListener(v -> pickGenerateMode());
@@ -330,9 +380,18 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
             String names = TextUtils.join("、", health.missingNames);
             statusBody.addView(kv("缺口令设备", names, 12));
         }
-        if (health.orphanDeleted > 0) {
-            statusBody.addView(kv("失效口令", health.orphanDeleted
-                    + " 条指向已删除的设备，喊了不会有反应，可在「逐条维护」里删掉", 12));
+        if (health.cleanable() > 0) {
+            statusBody.addView(kv("失效口令", health.cleanable()
+                    + " 条喊了不会有动作（"
+                    + describeDead(health) + "）", 12));
+            // v573：以前这里只说「可在逐条维护里删掉」，20 条失效就得点 20 次；
+            // 体检页早就有「清理 N 条」的一键按钮，两页口径还各算各的。现在统一走 cleanDead。
+            Button clean = button("清理 " + health.cleanable() + " 条失效口令");
+            clean.setOnClickListener(v -> doCleanDead(health.cleanable()));
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(host, 40));
+            clp.topMargin = Ui.dp(host, Ui.SPACE_M);
+            statusBody.addView(clean, clp);
         }
         if (health.orphanDisabled > 0) {
             statusBody.addView(kv("暂停设备的命令", health.orphanDisabled
@@ -378,7 +437,9 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
             diagToggle.setText(mDiagExpanded ? "明细（最近5条）▴" : "明细（最近5条）▾");
             if (mDiagText != null) fillDiagnosis(mDiagText);
         });
-        TextView refresh = text("刷新", 13, true, C_ACCENT);
+        // v573：这里和顶部那颗「刷新」同标签不同范围（这颗只重读调用流水），
+        // 同一页两个「刷新」让人不知道点哪个；改成直说「重读流水」。
+        TextView refresh = text("重读流水", 13, true, C_ACCENT);
         refresh.setPadding(Ui.dp(host, Ui.SPACE_M), 0, 0, 0);
         refresh.setOnClickListener(v -> {
             if (mDiagText != null) CallLogCache.reload(this, raw -> {
@@ -1489,7 +1550,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
      */
     private void writeTableAsync(final String json, final String okMsg) {
         final android.content.Context app = host.getApplicationContext();
-        new Thread(() -> {
+        Bg.io("voice-table-write", () -> {
             boolean ok;
             try {
                 ok = VoiceRuleStore.write(app, json);
@@ -1507,25 +1568,19 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
                 render();
                 if (okMsg != null) Toasts.show(VoiceRulesPage.this, okMsg);
             });
-        }, "voice-table-write").start();
+        });
     }
 
+    /** v573：三跳读取统一收口到 {@link VoiceRuleStore#rawOrDefault}，这里不再自己写一遍。*/
     private String currentVoiceJson() {
-        String json = ConfigChannel.rootFile(VoiceRuleStore.FILE_VOICE);
-        if (json == null || json.trim().isEmpty()) {
-            json = ConfigChannel.providerGet(this, VoiceRuleStore.CALL_GET_VOICE, null);
-        }
-        if (json == null || json.trim().isEmpty()) {
-            json = ConfigChannel.mirrorRead(this, VoiceRuleStore.MIRROR_VOICE);
-        }
-        return json;
+        return VoiceRuleStore.rawOrDefault(this);
     }
 
     private void startExportVoice() {
         // v568：读 voice.json 走的是「root 文件 → Provider → 镜像」三跳，Provider 那一跳可能阻塞；
         // 以前整段在主线程，规则一多（几百条）点导出就卡一下。现在读和解析都在后台，
         // 只有「弹另存为窗口」必须回主线程。
-        new Thread(() -> {
+        Bg.io("voice-json-read", () -> {
             final String json = currentVoiceJson();
             host.runOnUiThread(() -> {
                 if (host.isFinishing() || host.isDestroyed()) return;
@@ -1541,7 +1596,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
                     mExportBoth = false;
                 }
             });
-        }, "voice-json-read").start();
+        });
     }
 
     /**
@@ -1551,7 +1606,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
      */
     private void startExportCsv() {
         // v568：读 voice.json + 摊成 CSV 都是 CPU/IO 活（几百条规则时明显），整体挪后台。
-        new Thread(() -> {
+        Bg.io("voice-csv", () -> {
             final String json = currentVoiceJson();
             String csv = null;
             String err = null;
@@ -1576,7 +1631,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
                 mPendingVoiceCsv = fCsv;
                 if (!startSafExport(REQ_EXPORT_CSV, "text/csv", ".csv")) mPendingVoiceCsv = null;
             });
-        }, "voice-csv").start();
+        });
     }
 
     /** v535：两个导出共用的「另存为」窗口；返回 false 表示窗口没打开（调用方清掉待写内容）。*/
@@ -2197,7 +2252,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
      */
     private void regenerate(final boolean merge) {
         Toasts.show(this, merge ? "正在补齐，请稍候…" : "正在生成，请稍候…");
-        new Thread(() -> {
+        Bg.io("voice-view-gen", () -> {
             final int[] n = {-2};
             final List<String> notes = new ArrayList<String>();
             try {
@@ -2254,7 +2309,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
                 }
                 render();
             });
-        }, "voice-view-gen").start();
+        });
     }
 
     // ---------- UI 辅助 ----------

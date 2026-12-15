@@ -5,6 +5,7 @@
  */
 package com.mijia.devicesim.ui;
 
+import com.mijia.devicesim.core.Bg;
 import com.mijia.devicesim.core.HaOverview;
 import com.mijia.devicesim.core.TimeFmt;
 import com.mijia.devicesim.core.Toasts;
@@ -166,6 +167,17 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     private boolean undoRestoredFromDisk;
     /** 一次拖拽开始前的设备顺序；松手时和当前顺序比对，变了就给一条撤销。*/
     private List<SimDevice> dragStartOrder;
+    /**
+     * v573：批量态 / 勾选变化的局部刷新标记。
+     *
+     * <p>以前「点一台、全选、选房间、进退批量态」都是 {@code notifyItemRangeChanged(0, count)}，
+     * 不带 payload 就等于把所有行重新 onBindViewHolder 一遍（每行十几次 setText / setTextColor /
+     * getColor，还要重建一次开关监听）—— 和代码里「不要全量重绑」的注释正好相反。</p>
+     *
+     * <p>现在带上这个 payload，绑定只走 {@link RowHolder#bindSelectionState} 那一小段。</p>
+     */
+    private static final Object PAYLOAD_SELECTION = new Object();
+
     /** 搜索输入防抖：连续敲字只重建一次列表（设备多时逐字 notifyDataSetChanged 会掉帧）。*/
     private final android.os.Handler searchUi =
             new android.os.Handler(android.os.Looper.getMainLooper());
@@ -638,7 +650,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             else selected.addAll(visible);
             if (selected.isEmpty()) selectionMode = false;
             refreshBatchBar();
-            adapter.notifyItemRangeChanged(0, adapter.getItemCount());
+            adapter.notifyItemRangeChanged(0, adapter.getItemCount(), PAYLOAD_SELECTION);
         });
         b.pageDevices.batchRoom.setOnClickListener(v -> batchChangeRoom());
         b.pageDevices.batchModel.setOnClickListener(v -> batchChangeModel());
@@ -1389,7 +1401,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
      */
     private void checkUpdate(final boolean silent) {
         if (!silent) Toasts.show(this, "正在检查更新…");
-        new Thread(() -> {
+        Bg.io("update-check", () -> {
             String body = null;
             int code = 0;
             HttpURLConnection conn = null;
@@ -1466,7 +1478,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                     Toasts.show(this, "检查更新失败：返回内容不是 Release");
                 }
             });
-        }, "update-check").start();
+        });
     }
 
     /** 从 tag/标题里挑最大的 v 号数字（v555 / 1.26.1212-v555）。*/
@@ -1772,7 +1784,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             @Override
             public void run() {
                 if (isFinishing() || isDestroyed()) return;
-                new Thread(() -> {
+                Bg.io("catalog-quiet-check", () -> {
                     try {
                         DeviceCatalog.load(MainActivity.this); // 顺带把本地目录装起来，才能比 ts
                         CatalogUpdater.quietCheck(MainActivity.this);
@@ -1780,7 +1792,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                     }
                     catalogChecked = true;
                     runOnUiThread(MainActivity.this::showCatalogBadge);
-                }, "catalog-quiet-check").start();
+                });
             }
         }, 4000L);
         showCatalogBadge();
@@ -1863,7 +1875,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             if (last <= 0 || last == cur) return;   // 首次安装 / 同版本：不做任何事
 
             Toasts.show(this, "模块已更新，正在自动重启作用域…");
-            new Thread(() -> {
+            Bg.io("auto-restart-on-upgrade", () -> {
                 ProcessRestarter.Result r = ProcessRestarter.restartAll();
                 runOnUiThread(() -> {
                     Toasts.show(this, r.ok
@@ -1871,7 +1883,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                             : "自动重启未完成：" + r.message);
                     if (r.ok) markRestarted();
                 });
-            }, "auto-restart-on-upgrade").start();
+            });
         } catch (Throwable ignored) {
             // 自动重启只是便利项，失败绝不能影响模块正常打开
         }
@@ -1889,13 +1901,13 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
 
     private void restartScope() {
         Toasts.show(this, "正在重启作用域…");
-        new Thread(() -> {
+        Bg.io("restart-scope", () -> {
             final ProcessRestarter.Result r = ProcessRestarter.restartAll();
             runOnUiThread(() -> {
                 Toasts.show(this, r.ok ? "已重启作用域，下次打开生效" : r.message);
                 if (r.ok) markRestarted();
             });
-        }, "restart-scope").start();
+        });
     }
 
     /**
@@ -1996,13 +2008,13 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
      * {@code exportJson()} 同步跑一遍，等于把最贵的那段留在 UI 线程。</p>
      */
     private void withExportJson(final boolean redact, final java.util.function.Consumer<String> then) {
-        new Thread(() -> {
+        Bg.io("config-export", () -> {
             final String json = exportJson(redact);
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 if (then != null) then.accept(json);
             });
-        }, "config-export").start();
+        });
     }
 
     private boolean exportRedacted = true;
@@ -2471,7 +2483,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
      */
     private void restartAfterImport() {
         Toasts.show(this, "配置已保存，正在检查 root…");
-        new Thread(() -> {
+        Bg.io("restart-after-import", () -> {
             final ProcessRestarter.Result root = ProcessRestarter.hasRoot();
             if (!root.ok) {
                 runOnUiThread(() -> Toasts.show(this, "配置已保存。没有 root 权限，请手动重启作用域内应用后生效"));
@@ -2481,7 +2493,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             runOnUiThread(() -> Toasts.show(this, r.ok
                     ? "已重启作用域，下次打开生效"
                     : "配置已保存，自动重启失败：" + r.message + "。请手动重启作用域内应用"));
-        }, "restart-after-import").start();
+        });
     }
 
     /** 兼容旧调用点：非脱敏整份配置走增量合并。 */
@@ -2501,7 +2513,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             selected.add(d.did);
         }
         refreshBatchBar();
-        adapter.notifyItemRangeChanged(0, adapter.getItemCount());
+        adapter.notifyItemRangeChanged(0, adapter.getItemCount(), PAYLOAD_SELECTION);
         Toasts.show(this, "已选中「" + roomLabel(homeId, room) + "」" + selected.size() + " 台");
     }
 
@@ -2584,22 +2596,30 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         selected.clear();
         if (did != null) selected.add(did);
         refreshBatchBar();
-        adapter.notifyItemRangeChanged(0, adapter.getItemCount());
+        adapter.notifyItemRangeChanged(0, adapter.getItemCount(), PAYLOAD_SELECTION);
     }
 
     private void exitSelection() {
         selectionMode = false;
         selected.clear();
         refreshBatchBar();
-        adapter.notifyItemRangeChanged(0, adapter.getItemCount());
+        adapter.notifyItemRangeChanged(0, adapter.getItemCount(), PAYLOAD_SELECTION);
     }
 
     private void toggleSelect(String did) {
         if (did == null) return;
+        boolean wasSelection = selectionMode;
         if (!selected.remove(did)) selected.add(did);
         if (selected.isEmpty()) selectionMode = false;
         refreshBatchBar();
-        adapter.notifyItemRangeChanged(0, adapter.getItemCount());
+        // 只动被点的那一行；批量态本身变了（勾到 0 台自动退出）才整表刷一遍
+        if (wasSelection != selectionMode) {
+            adapter.notifyItemRangeChanged(0, adapter.getItemCount(), PAYLOAD_SELECTION);
+        } else {
+            int pos = adapter == null ? -1 : adapter.positionOfDevice(did);
+            if (pos >= 0) adapter.notifyItemChanged(pos, PAYLOAD_SELECTION);
+            else adapter.notifyItemRangeChanged(0, adapter.getItemCount(), PAYLOAD_SELECTION);
+        }
     }
 
     private void refreshBatchBar() {
@@ -2802,7 +2822,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
 
     /** 后台拼这几台的 JSON，回主线程写剪贴板。*/
     private void copySelected(final List<SimDevice> list, final boolean redact) {
-        new Thread(() -> {
+        Bg.io("batch-export", () -> {
             String text = null;
             try {
                 JSONArray arr = new JSONArray();
@@ -2828,7 +2848,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 UiKit.copy(this, payload, "导出失败：没有内容", "米家设备配置",
                         "已复制 " + n + " 台配置到剪贴板" + (redact ? "（令牌已脱敏）" : "（含令牌，别外传）"));
             });
-        }, "batch-export").start();
+        });
     }
 
     /** 批量导出的文件落点（selectedDevices 会随退出多选而清空，所以用 did 记住这一批）。*/
@@ -2842,7 +2862,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 if (d != null) picked.add(d);
             }
         }
-        new Thread(() -> {
+        Bg.io("batch-export-file", () -> {
             String text = null;
             try {
                 JSONArray arr = new JSONArray();
@@ -2869,7 +2889,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                                 + "（" + picked.size() + " 台"
                                 + (redact ? "，令牌已脱敏）" : "，含令牌）")));
             });
-        }, "batch-export-file").start();
+        });
     }
 
     /** 搜索命中台数：有词时显示，没有就收起，避免"列表怎么空了"没个交代。*/
@@ -3481,7 +3501,30 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             return new RowHolder(ItemDeviceBinding.inflate(LayoutInflater.from(parent.getContext()), parent, false));
         }
 
-        @android.annotation.SuppressLint("ClickableViewAccessibility")
+        /** 某台设备当前在列表里的行号；不在可见集（被过滤 / 房间视图）返回 -1。*/
+        int positionOfDevice(String did) {
+            if (did == null) return -1;
+            for (int i = 0; i < rows.size(); i++) {
+                Row r = rows.get(i);
+                if (r.device != null && did.equals(r.device.did)) return i;
+            }
+            return -1;
+        }
+
+        @Override
+        public void onBindViewHolder(@NonNull RecyclerView.ViewHolder h, int position,
+                                     @NonNull List<Object> payloads) {
+            // v573：只有「勾选态 / 批量态」变了时，别把整行文字和监听重建一遍
+            if (!payloads.isEmpty() && h instanceof RowHolder) {
+                Row r = rows.get(position);
+                if (r != null && r.device != null) {
+                    ((RowHolder) h).bindSelectionState(r.device);
+                    return;
+                }
+            }
+            onBindViewHolder(h, position);
+        }
+
         @Override
         public void onBindViewHolder(@NonNull RecyclerView.ViewHolder h, int position) {
             Row r = rows.get(position);
@@ -3549,6 +3592,24 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             i.deviceMore.setOnClickListener(v -> {
                 if (device != null) showRowMenu(device);
             });
+        }
+
+        /**
+         * 只更新和「批量态 / 勾选」有关的几项（v573）。
+         *
+         * <p>勾选一台设备不影响名字、型号、在线状态这些文字，没必要整行重绑。</p>
+         */
+        void bindSelectionState(SimDevice d) {
+            if (d == null) return;
+            boolean picked = selectionMode && selected.contains(d.did);
+            i.check.setVisibility(selectionMode ? View.VISIBLE : View.GONE);
+            i.check.setText(picked ? R.string.glyph_checked : R.string.glyph_unchecked);
+            i.check.setTextColor(ContextCompat.getColor(MainActivity.this,
+                    picked ? R.color.accent : R.color.ink_muted));
+            i.dragHandle.setVisibility(selectionMode || roomView || filtered() ? View.GONE : View.VISIBLE);
+            i.deviceMore.setVisibility(selectionMode ? View.GONE : View.VISIBLE);
+            i.deviceSwitch.setVisibility(selectionMode ? View.GONE : View.VISIBLE);
+            i.getRoot().setBackgroundResource(picked ? R.drawable.bg_glass_pill_panel : R.drawable.bg_row_input);
         }
 
         void bind(SimDevice d) {

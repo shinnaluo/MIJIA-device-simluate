@@ -5,6 +5,7 @@
  */
 package com.mijia.devicesim.ui;
 
+import com.mijia.devicesim.core.Bg;
 import com.mijia.devicesim.core.Devices;
 import com.mijia.devicesim.core.Toasts;
 
@@ -1987,7 +1988,7 @@ public class DeviceEditActivity extends SimActivity {
         final HaRuleProbe.Plan plan = HaRuleProbe.ofProposal(p);
         btn.setEnabled(false);
         btn.setText("校验中…");
-        new Thread(() -> {
+        Bg.io(() -> {
             String out;
             try {
                 out = HaBridge.probeRule(url, token, plan);
@@ -2006,7 +2007,7 @@ public class DeviceEditActivity extends SimActivity {
                     Ui.info(this, "校验结果（这一条）", res);
                 }
             });
-        }).start();
+        });
     }
 
     /**
@@ -2581,7 +2582,7 @@ public class DeviceEditActivity extends SimActivity {
             // v565：解析整份目录（catalog.bin + 图标 + 16 个详情分片）是几 MB 的活，
             // 以前在主线程干，第一次点「转发到真机」会明显顿一下；现在后台装好再弹。
             Toasts.show(this, "正在准备型号图标…");
-            new Thread(() -> {
+            Bg.io("catalog-for-picker", () -> {
                 DeviceCatalog loaded = null;
                 try {
                     loaded = DeviceCatalog.load(this);
@@ -2593,7 +2594,7 @@ public class DeviceEditActivity extends SimActivity {
                     if (isFinishing() || isDestroyed()) return;
                     showRealDeviceList(rows, homeNames, pickedHome, ok);
                 });
-            }, "catalog-for-picker").start();
+            });
             return;
         }
         showRealDeviceList(rows, homeNames, pickedHome, catalog);

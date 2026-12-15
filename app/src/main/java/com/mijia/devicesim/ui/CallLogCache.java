@@ -4,6 +4,8 @@
  */
 package com.mijia.devicesim.ui;
 
+
+import com.mijia.devicesim.core.Bg;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
@@ -70,7 +72,7 @@ final class CallLogCache {
             sWaiting = new ArrayList<>(2);
             sWaiting.add(cb);
         }
-        new Thread(() -> {
+        Bg.io("call-log-read", () -> {
             String json = UiBackend.readCallLog(app);
             List<Consumer<String>> waiters;
             synchronized (LOCK) {
@@ -90,7 +92,7 @@ final class CallLogCache {
                     }
                 }
             });
-        }, "call-log-read").start();
+        });
     }
 
     /** 主动作废缓存：刚做过会写流水的操作（重启作用域、同步 HA）之后用。*/
