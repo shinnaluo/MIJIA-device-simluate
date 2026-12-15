@@ -181,7 +181,11 @@ final class UiBackend {
 
     /** 米家那份报告写出来的时刻（毫秒）；没上报过或字段缺失都返回 0。*/
     static long hostCapturedAt(Context ctx) {
-        org.json.JSONObject r = hostReport(ctx);
+        return capturedAt(hostReport(ctx));
+    }
+
+    /** v564：已经读过报告时直接用这份算，别再为同一份报告再走一趟 Provider。*/
+    static long capturedAt(org.json.JSONObject r) {
         return r == null ? 0L : r.optLong("capturedAt", 0L);
     }
 
@@ -191,9 +195,14 @@ final class UiBackend {
      * 才提示重启米家，让新版本的代码注入进去。
      */
     static String localVersionLine(Context ctx) {
+        return localVersionLine(ctx, hostReport(ctx));
+    }
+
+    /** v564 重载：传入已读到的报告，避免状态卡为同一份 report 连续读三遍。*/
+    static String localVersionLine(Context ctx, org.json.JSONObject r) {
         String mine = moduleVersion(ctx);
         StringBuilder sb = new StringBuilder("本地模块版本：").append(mine);
-        String reported = hostReportedVersion(ctx);
+        String reported = r == null ? null : r.optString("moduleVersion", "?");
         if (reported != null && !"?".equals(mine) && !mine.equals(reported)) {
             sb.append("（与米家进程 Hook 版本 ").append(reported)
                     .append(" 不一致，请重启米家）");
@@ -206,7 +215,11 @@ final class UiBackend {
      * 避免「注入开关」被换行拆成「注入开 / 关=开」那种读不通的样子。
      */
     static String hostReportLine(Context ctx) {
-        org.json.JSONObject r = hostReport(ctx);
+        return hostReportLine(ctx, hostReport(ctx));
+    }
+
+    /** v564 重载：用调用方已经读到的报告。*/
+    static String hostReportLine(Context ctx, org.json.JSONObject r) {
         if (r == null) {
             return ctx.getString(R.string.lbl_host_report) + "：—（米家侧还没有上报）";
         }
@@ -237,9 +250,12 @@ final class UiBackend {
      * 混成一个就会把「其实好用」的界面写成「未生效」。
      */
     static boolean hostInjected(Context ctx) {
-        org.json.JSONObject r = hostReport(ctx);
+        return injected(hostReport(ctx), moduleVersion(ctx));
+    }
+
+    /** v564 重载：报告与版本号都由调用方给（版本号在状态卡里也只查一次包信息）。*/
+    static boolean injected(org.json.JSONObject r, String mine) {
         if (r == null) return false;
-        String mine = moduleVersion(ctx);
         String reported = r.optString("moduleVersion", "?");
         return "?".equals(mine) || mine.equals(reported);
     }
@@ -282,6 +298,32 @@ final class UiBackend {
             return true;
         } catch (Throwable t) {
             return false;
+        }
+    }
+
+    /**
+     * v564：带体积上限的读取。超限时置 {@code tooLarge[0] = true} 并返回 null ——
+     * 导入是一份外部文件，以前整份读进内存、在主线程解析，选错一个几十 MB 的文件就 ANR。
+     */
+    static String readTextCapped(Context ctx, Uri uri, long maxBytes, boolean[] tooLarge) {
+        if (ctx == null || uri == null) return null;
+        try (InputStream in = ctx.getContentResolver().openInputStream(uri);
+             ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+            if (in == null) return null;
+            byte[] buf = new byte[16384];
+            long total = 0;
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                total += n;
+                if (maxBytes > 0 && total > maxBytes) {
+                    if (tooLarge != null && tooLarge.length > 0) tooLarge[0] = true;
+                    return null;
+                }
+                bos.write(buf, 0, n);
+            }
+            return new String(bos.toByteArray(), UTF8);
+        } catch (Throwable t) {
+            return null;
         }
     }
 

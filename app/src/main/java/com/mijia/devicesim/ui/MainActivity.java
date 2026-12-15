@@ -145,6 +145,8 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     private final java.util.ArrayDeque<BatchUndo> undoStack = new java.util.ArrayDeque<>();
     /** 撤销最多能退几步；再深的就直接走「恢复上一版配置」。*/
     private static final int UNDO_DEPTH = 5;
+    /** 撤销条里这几步是上次进程落盘的（只有最近两步），文案要说明，别让人以为能退 5 步。*/
+    private boolean undoRestoredFromDisk;
     /** 一次拖拽开始前的设备顺序；松手时和当前顺序比对，变了就给一条撤销。*/
     private List<SimDevice> dragStartOrder;
     /** 搜索输入防抖：连续敲字只重建一次列表（设备多时逐字 notifyDataSetChanged 会掉帧）。*/
@@ -707,6 +709,7 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             voicePage.onShown();
         }
         // 界面能显示 = 模块进程活着；趁这个窗口喊米家把配置重读一遍
+        invalidateSlowSignals();
         UiBackend.wakeHost(this);
         loadAndRefresh();
         syncRemovedFromHost();
@@ -810,8 +813,15 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
      * 米家界面删掉假设备后，hook 会写一条墓碑；这里读到就确认一次，把本地配置同步掉。
      * 官方语义：删除 = 云端解绑，关联自动化会失效，所以文案要写清楚。
      */
+    private static final long REMOVED_CHECK_TTL_MS = 5_000L;
+    private long removedCheckedAt;
+
     private void syncRemovedFromHost() {
         if (cfg == null) return;
+        // v564：回前台、切 tab 都会走这里，5 秒内重复回来不必再敲一次 Provider
+        long now = System.currentTimeMillis();
+        if (now - removedCheckedAt < REMOVED_CHECK_TTL_MS) return;
+        removedCheckedAt = now;
         try {
             String json = ConfigChannel.readRemoved(this);
             if (json == null) return;
@@ -856,9 +866,19 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         cfg = UiBackend.config();
         b.switchInject.setChecked(cfg.injectEnabled);
         applyHomeRoomOrder();
-        adapter.reload();
+        // v564：内容没变就别整表重建。从编辑页/详情页切回来时，以前每次都会
+        // notifyDataSetChanged 一遍（所有行重新绑定 + 图标重新解码），设备多时回去那一下明显发涩。
+        String key = cfg.updatedAt + "|" + cfg.devices.size() + "|" + cfg.injectEnabled
+                + "|" + filter + "|" + roomView + "|" + sortField + "|" + sortDesc;
+        if (!key.equals(lastReloadKey)) {
+            adapter.reload();
+            lastReloadKey = key;
+        }
         refreshStatus();
     }
+
+    /** 上一次重建列表时的「状态指纹」；相同就不重建。*/
+    private String lastReloadKey;
 
     /**
      * 底层顺序：先按家庭分，再按房间分（详见 {@link DeviceOrder}）。
@@ -869,24 +889,51 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
      */
     private void applyHomeRoomOrder() {
         if (cfg == null) return;
-        orderLayout = DeviceOrder.readLayout(this);
+        // v564：先比归属再决定要不要读 homes.json。以前第一行就 readLayout()，
+        // 于是每次回前台（哪怕只是从详情页退回来）都要跨进程把房间清单读一遍。
         Map<String, String> now = DeviceOrder.membershipOf(cfg.devices);
         if (orderMembership == null) {          // 首次进界面：只记基线，不做写入
             orderMembership = now;
+            ensureOrderLayout();
             return;
         }
         if (orderMembership.equals(now)) return;
         orderMembership = now;
+        ensureOrderLayout(true);
         if (!DeviceOrder.regroup(cfg.devices, orderLayout)) return;
         persistQuiet();
         orderMembership = DeviceOrder.membershipOf(cfg.devices);
     }
 
+    /**
+     * 房间顺序依据（homes.json）按需加载：同一份配置进来多次只读一次，
+     * 超过 {@link #ORDER_LAYOUT_TTL_MS} 或归属真变了才重读。
+     */
+    private static final long ORDER_LAYOUT_TTL_MS = 30_000L;
+    private long orderLayoutAt;
+
+    private void ensureOrderLayout() {
+        ensureOrderLayout(false);
+    }
+
+    private void ensureOrderLayout(boolean force) {
+        long now = System.currentTimeMillis();
+        if (!force && orderLayout != null && now - orderLayoutAt < ORDER_LAYOUT_TTL_MS) return;
+        orderLayout = DeviceOrder.readLayout(this);
+        orderLayoutAt = now;
+    }
+
     /** 状态卡文本：纯计算，构造与轮询共用；不碰列表、不碰适配器。*/
     private String composeStatusText() {
+        // v564：同一轮只读一次米家报告。以前 hostInjected / hostCapturedAt / 底下的
+        // hostReportLine、localVersionLine 各自去 Provider 读一遍同一份 report，
+        // 3 秒一跳的轮询里等于每秒重复解析三遍；顺带把「有没有装米家」「Provider 通不通」
+        // 这种几十秒才变一次的信号缓存起来，别每跳都敲一次 Binder。
+        final org.json.JSONObject report = UiBackend.hostReport(this);
+        final String mineVersion = UiBackend.moduleVersion(this);
         boolean self = UiBackend.moduleActive();
-        boolean host = UiBackend.hostInjected(this);
-        long hostAt = UiBackend.hostCapturedAt(this);
+        boolean host = UiBackend.injected(report, mineVersion);
+        long hostAt = UiBackend.capturedAt(report);
         int voiceN = UiBackend.voiceCaptures(this);
         boolean voiceAlive = voiceN > 0;
         // 本模块重启过米家之后，那份报告还是上一次进程留下的：capturedAt 早于重启时刻，
@@ -898,8 +945,8 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 && System.currentTimeMillis() - restartAt < RESTART_TIP_WINDOW_MS;
         boolean voiceFreshTip = voiceAlive && inRestartWindow;
         boolean active = host || self || voiceAlive;
-        boolean provider = UiBackend.providerAlive(this);
-        boolean installed = UiBackend.targetInstalled(this);
+        boolean provider = providerAliveCached();
+        boolean installed = targetInstalledCached();
 
         StringBuilder sb = new StringBuilder();
         // 第一行：模块 / 米家 / 小爱语音三路是否生效。全生效时并列一行；
@@ -931,10 +978,10 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 .append(UiBackend.timeText(cfg == null ? 0L : cfg.updatedAt));
 
         // 第三行：本机模块版本；只有与米家进程 Hook 版本不一致时才提示重启（细节在 UiBackend）
-        sb.append('\n').append(UiBackend.localVersionLine(this));
+        sb.append('\n').append(UiBackend.localVersionLine(this, report));
 
         // 第四行：米家侧上报（字段不变，排版改成缩进对齐）
-        sb.append('\n').append(UiBackend.hostReportLine(this));
+        sb.append('\n').append(UiBackend.hostReportLine(this, report));
 
         // 异常兜底提示：只在真出问题时追加，正常状态保持干净的四行。
         // 「未安装米家」已经并进第一行的括号里，不再单独占一行重复说。
@@ -942,6 +989,41 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         else if (!provider) sb.append('\n').append(getString(R.string.msg_provider_dead));
         if (StateBridge.rootConfigShadowed()) sb.append('\n').append(getString(R.string.lbl_root_hint));
         return sb.toString();
+    }
+
+    /* ---------- 慢变信号缓存（v564） ---------- */
+
+    /** Provider 通不通、米家装没装，都是几十秒尺度的事，3 秒一跳的轮询不必每次都问。*/
+    private static final long SLOW_SIGNAL_TTL_MS = 30_000L;
+    private boolean providerAliveCache;
+    private long providerAliveAt;
+    private boolean targetInstalledCache;
+    private long targetInstalledAt;
+    private boolean slowSignalValid;
+
+    private boolean providerAliveCached() {
+        long now = System.currentTimeMillis();
+        if (!slowSignalValid || now - providerAliveAt > SLOW_SIGNAL_TTL_MS) {
+            providerAliveCache = UiBackend.providerAlive(this);
+            providerAliveAt = now;
+            slowSignalValid = true;
+        }
+        return providerAliveCache;
+    }
+
+    private boolean targetInstalledCached() {
+        long now = System.currentTimeMillis();
+        if (targetInstalledAt == 0 || now - targetInstalledAt > SLOW_SIGNAL_TTL_MS) {
+            targetInstalledCache = UiBackend.targetInstalled(this);
+            targetInstalledAt = now;
+        }
+        return targetInstalledCache;
+    }
+
+    /** 保存过配置 / 切回前台 / 重启过作用域后，这些信号就该重问了。*/
+    private void invalidateSlowSignals() {
+        slowSignalValid = false;
+        targetInstalledAt = 0;
     }
 
     private void refreshStatus() {
@@ -1100,25 +1182,52 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         // v549：「复制」与「复制到…」本来就是同一件事，旧入口走 copyAsNew 会绕过
         // v547 的副本编号 / 实体后缀 / 共用提醒，这里只留统一入口。
         // v562：「置顶」排在详情之后 —— 它是最轻的一个开关，不该跟复制/导出抢位置
-        String[] items = {
-                getString(R.string.title_device_detail),
-                d.pinned ? "取消置顶" : "置顶（排序时也留在最前）",
-                "复制到…（新设备 / 同型号已有）",
-                "导出此设备配置",
-                "属性历史",
-                getString(R.string.action_reset_state),
-                "多选（批量操作）",
-                getString(R.string.action_delete),
-        };
+        // v564：房间视图里顺序由房间决定，移动项不出现（放上来也是白点）
+        String[] items = roomView
+                ? new String[]{
+                        getString(R.string.title_device_detail),
+                        d.pinned ? "取消置顶" : "置顶（排序时也留在最前）",
+                        "复制到…（新设备 / 同型号已有）",
+                        "导出此设备配置",
+                        "属性历史",
+                        getString(R.string.action_reset_state),
+                        "多选（批量操作）",
+                        getString(R.string.action_delete),
+                }
+                : new String[]{
+                        getString(R.string.title_device_detail),
+                        d.pinned ? "取消置顶" : "置顶（排序时也留在最前）",
+                        "上移一位",
+                        "下移一位",
+                        "复制到…（新设备 / 同型号已有）",
+                        "导出此设备配置",
+                        "属性历史",
+                        getString(R.string.action_reset_state),
+                        "多选（批量操作）",
+                        getString(R.string.action_delete),
+                };
         Ui.list(this, d.name + "\n" + d.did, items, (dialog, which) -> {
+            if (roomView) {
+                if (which == 0) openDetail(d);
+                else if (which == 1) togglePin(d);
+                else if (which == 2) showCopyMenu(d);
+                else if (which == 3) exportDevice(d);
+                else if (which == 4) showHistory(d);
+                else if (which == 5) confirmResetState(d);
+                else if (which == 6) enterSelection(d.did);
+                else if (which == 7) confirmDelete(d);
+                return;
+            }
             if (which == 0) openDetail(d);
             else if (which == 1) togglePin(d);
-            else if (which == 2) showCopyMenu(d);
-            else if (which == 3) exportDevice(d);
-            else if (which == 4) showHistory(d);
-            else if (which == 5) confirmResetState(d);
-            else if (which == 6) enterSelection(d.did);
-            else if (which == 7) confirmDelete(d);
+            else if (which == 2) moveDevice(d, -1);
+            else if (which == 3) moveDevice(d, 1);
+            else if (which == 4) showCopyMenu(d);
+            else if (which == 5) exportDevice(d);
+            else if (which == 6) showHistory(d);
+            else if (which == 7) confirmResetState(d);
+            else if (which == 8) enterSelection(d.did);
+            else if (which == 9) confirmDelete(d);
         });
     }
 
@@ -1385,6 +1494,13 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             sortDesc = true;
         } else {
             // 第三下：取消排序，恢复成点排序之前那份顺序
+            // v564：重启之后没有「点排序之前」那份快照了（它只在内存），此时清掉高亮
+            // 却什么都不改，就是个假动作。宁可不动，把话说明白。
+            if (orderBeforeSort == null) {
+                Toasts.show(this, "排序结果已经写进设备顺序，重启后回不到排之前的排列；"
+                        + "想调整位置请拖动，或长按行用「上移 / 下移」");
+                return;
+            }
             sortField = 0;
             sortDesc = false;
             restoreOrderBeforeSort();
@@ -1410,6 +1526,39 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     /** v563：实现搬到 {@link DeviceOrder#liftPinned}，详情页切置顶也走同一份。*/
     private List<SimDevice> liftPinned(List<SimDevice> src) {
         return DeviceOrder.liftPinned(src);
+    }
+
+    /**
+     * v564：上移 / 下移一位（拖拽的无障碍替代）。
+     *
+     * <p>为什么要有：拖动只认手指，TalkBack 用户完全排不了序；搜索态和房间视图里把手是藏起来的，
+     * 普通用户也拖不动；再加上「拖不准」这件小事。菜单里给两个明确的方向键，三种情况一起解决。</p>
+     *
+     * <p>只在同「置顶 / 非置顶」段内移动：跨段的移动会被 {@link #applyOrder} 的置顶优先规则
+     * 立刻拉回来，点了等于没反应。</p>
+     */
+    private void moveDevice(SimDevice d, int dir) {
+        if (cfg == null || d == null) return;
+        int i = cfg.devices.indexOf(d);
+        if (i < 0) return;
+        int j = i + dir;
+        while (j >= 0 && j < cfg.devices.size() && cfg.devices.get(j).pinned != d.pinned) j += dir;
+        if (j < 0 || j >= cfg.devices.size()) {
+            Toasts.show(this, dir < 0 ? "已经是第一台了" : "已经是最后一台了");
+            return;
+        }
+        Collections.swap(cfg.devices, i, j);
+        // 手动改过顺序就不再是「按名称/时间排」的状态，与拖拽保持同一套语义
+        if (sortField != 0) {
+            sortField = 0;
+            sortDesc = false;
+            orderBeforeSort = null;
+            updateSortButtons();
+            saveSortState();
+        }
+        persistQuiet();
+        adapter.reload();
+        lastReloadKey = null;   // 顺序变了，下一次 loadAndRefresh 必须整表重建
     }
 
     /** 置顶 / 取消置顶：改一个字段、重排、落库；同一份配置在米家首页也会跟着挪到最前。*/
@@ -1612,6 +1761,9 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                         return;
                     }
                     loadAndRefresh();
+                    // v564：整表回滚之后，撤销栈里那些「删了谁 / 拖了哪几行」是上一世代的增量，
+                    // 套到刚恢复的配置上只会插错位置甚至重复。恢复本身就是兜底手段，直接清空。
+                    clearUndoStack();
                     afterEdit("已恢复上一版（" + n + " 台）");
                 });
     }
@@ -1706,17 +1858,42 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
      * 文件导入：v397 起与剪贴板共用识别逻辑。
      * 整份配置、单台设备 JSON、haMap 数组都能直接读，后续统一按 DID 增量合并。
      */
-    private void doImport(Uri uri) {
+    /** 导入文件体积上限：正常一份设备配置连附属数据也就几百 KB，2MB 已经非常宽松。*/
+    private static final long IMPORT_MAX_BYTES = 2L * 1024 * 1024;
+
+    /**
+     * v564：读文件 + 解析都挪到后台线程，并加体积上限。
+     *
+     * <p>以前这里在主线程一次性读完整个文件、再解析成 SimConfig：选到一个几十 MB 的
+     * JSON（或者误选了一段二进制复制品）就直接卡到 ANR，用户只看到界面僵住。</p>
+     */
+    private void doImport(final Uri uri) {
         if (uri == null) return;
         // 上一次导入没走完就取消时可能留着待还原的附属数据，别串到这一次
         pendingExtras = null;
-        String text = UiBackend.readText(this, uri);
-        ClipCandidate c = text == null ? null : recognizeClipboard(text);
-        if (c == null || c.kind == ClipCandidate.NONE) {
-            Toasts.show(this, getString(R.string.msg_import_failed));
-            return;
-        }
-        actOnCandidate(c);
+        new Thread(() -> {
+            final boolean[] tooLarge = new boolean[1];
+            String text = UiBackend.readTextCapped(this, uri, IMPORT_MAX_BYTES, tooLarge);
+            ClipCandidate c = null;
+            try {
+                if (text != null) c = recognizeClipboard(text);
+            } catch (Throwable t) {
+                Log.w("导入解析失败: " + t);
+            }
+            final ClipCandidate parsed = c;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (tooLarge[0]) {
+                    Toasts.show(this, "文件太大（超过 2MB），这不是一份设备配置吧？");
+                    return;
+                }
+                if (parsed == null || parsed.kind == ClipCandidate.NONE) {
+                    Toasts.show(this, getString(R.string.msg_import_failed));
+                    return;
+                }
+                actOnCandidate(parsed);
+            });
+        }, "import-reader").start();
     }
 
     /** 导入脱敏配置时先打招呼：令牌要自己补回去，否则 HA 会 401。*/
@@ -2121,6 +2298,8 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
             BatchUndo undo = new BatchUndo("导入配置");
             undo.restoreJson = undoJson;
             undo.restoreExtras = undoExtras;
+            // v564：导入前那几步撤销都是旧设备集合上的增量，留着只会和「撤销本次导入」打架
+            clearUndoStack();
             pushUndo(undo);
             showUndoBar();
         }
@@ -2650,8 +2829,20 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     }
 
     /** 记一步可撤销操作；超过 {@link #UNDO_DEPTH} 步就把最早的那步丢掉。*/
+    /**
+     * v564：清空撤销栈（连同落盘的那份），撤销条一起收起来。
+     * 用在「整表替换」类操作之后：恢复上一版、导入配置。
+     */
+    private void clearUndoStack() {
+        undoStack.clear();
+        undoRestoredFromDisk = false;
+        UndoStore.save(this, undoStack, cfg);
+        if (b != null && b.undoBar != null) b.undoBar.setVisibility(View.GONE);
+    }
+
     private void pushUndo(BatchUndo u) {
         if (u == null) return;
+        undoRestoredFromDisk = false;   // 有新操作后，栈里就有本进程的步骤了
         undoStack.push(u);
         while (undoStack.size() > UNDO_DEPTH) undoStack.removeLast();
         // v562：落盘最近两步，App 被杀之后撤销条还能亮（v563：序列化在后台）
@@ -2661,7 +2852,9 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
     /** 冷启动时把上次没撤销的步骤接回来；接不上就静默跳过。*/
     private void restoreUndoStack() {
         if (!undoStack.isEmpty()) return;
-        for (BatchUndo u : UndoStore.load(this, cfg)) undoStack.addLast(u);
+        List<BatchUndo> fromDisk = UndoStore.load(this, cfg);
+        for (BatchUndo u : fromDisk) undoStack.addLast(u);
+        undoRestoredFromDisk = !fromDisk.isEmpty();
     }
 
     /** 栈顶那一步；没有就返回 null。*/
@@ -2678,7 +2871,9 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         }
         int rest = undoStack.size() - 1;
         b.undoText.setText("刚改了：" + top.label
-                + (rest > 0 ? "（还能再退 " + rest + " 步）" : "") + "　点右边可还原");
+                + (rest > 0 ? "（还能再退 " + rest + " 步）" : "")
+                + (undoRestoredFromDisk ? "（重启后仅保留最近两步）" : "")
+                + "　点右边可还原");
         b.undoBar.setVisibility(View.VISIBLE);
     }
 
@@ -3146,6 +3341,10 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
         private final ItemDeviceBinding i;
         private SimDevice device;
 
+        // v564：这个把手是「按住就拖」的手势面，本身不是可点控件；读屏用户走长按菜单里的
+        // 「上移 / 下移」，所以这里不需要 performClick，也把 lint 的 ClickableViewAccessibility
+        // 提示显式消掉（不是漏改）。
+        @android.annotation.SuppressLint("ClickableViewAccessibility")
         RowHolder(ItemDeviceBinding binding) {
             super(binding.getRoot());
             i = binding;
@@ -3153,8 +3352,6 @@ public class MainActivity extends AppCompatActivity implements BottomTabs.Host {
                 // 房间视图里行的位置由房间决定，批量态是勾选框，搜索后行序≠配置序 —— 都不许拖
                 if (roomView || selectionMode || filtered()) return false;
                 if (event.getActionMasked() == MotionEvent.ACTION_DOWN) touchHelper.startDrag(this);
-                // TalkBack / 无障碍：触摸拖动也要走一次 performClick，否则读屏点不动这颗把手
-                if (event.getActionMasked() == MotionEvent.ACTION_UP) v.performClick();
                 return false;
             });
             i.getRoot().setOnClickListener(v -> {

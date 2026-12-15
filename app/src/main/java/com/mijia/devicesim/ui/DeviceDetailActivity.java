@@ -271,7 +271,9 @@ public class DeviceDetailActivity extends SimActivity {
         // 是这里唯一不可逆的入口，放在顶栏最右很容易被误点。按行菜单的老规矩
         //（v473：危险项沉底）把它挪进「更多」的最后一项，既腾出宽度也少一次误触。
         addAction("编辑", false, this::editThis);
-        addAction("克隆", false, this::cloneThis);
+        // v564：跟首页行菜单同名同义 —— 「复制到…」下面才是「新建副本 / 同步映射」两条路。
+        // 以前这里是「克隆」按钮 + 「更多」里另有一条「同步映射」，同一个能力两个名字两个位置。
+        addAction("复制到…", false, this::showCopyMenu);
         addAction("更多", false, this::showMore);
     }
 
@@ -444,11 +446,11 @@ public class DeviceDetailActivity extends SimActivity {
             Toasts.show(this, "这台设备已不在配置里");
             return;
         }
-        // 顺序与首页行菜单保持一致：先看（历史）→ 再改（重置/映射）→ 再搬（导出）→ 最后删
+        // 顺序与首页行菜单保持一致：先看（历史）→ 再改（重置）→ 再搬（导出/置顶）→ 最后删
+        // v564：映射复制挪到「复制到…」按钮里，这里不再重复出现
         Ui.list(this, getString(R.string.detail_more_title), new String[]{
                 getString(R.string.action_history),
                 getString(R.string.action_reset_state),
-                getString(R.string.action_sync_map),
                 getString(R.string.action_export_device),
                 dev.pinned ? "取消置顶" : "置顶（排序时也留在最前）",
                 getString(R.string.action_delete)
@@ -467,19 +469,10 @@ public class DeviceDetailActivity extends SimActivity {
                             }
                         }, null);
             } else if (which == 2) {
-                if (!DeviceActions.hasHaMap(dev)) {
-                    Toasts.show(this, getString(R.string.msg_no_ha_map));
-                    return;
-                }
-                Intent i = new Intent(this, DeviceEditActivity.class);
-                i.putExtra(DeviceEditActivity.EXTRA_DID, dev.did);
-                i.putExtra(DeviceEditActivity.EXTRA_AUTO_HA_COPY, true);
-                startActivity(i);
-            } else if (which == 3) {
                 exportThis(dev);
-            } else if (which == 4) {
+            } else if (which == 3) {
                 togglePinThis(dev);
-            } else if (which == 5) {
+            } else if (which == 4) {
                 deleteThis();
             }
         });
@@ -526,6 +519,33 @@ public class DeviceDetailActivity extends SimActivity {
         Intent i = new Intent(this, DeviceEditActivity.class);
         i.putExtra(DeviceEditActivity.EXTRA_DID, did);
         startActivity(i);
+    }
+
+    /**
+     * v564：「复制到…」= 首页行菜单那一套（新建副本 / 同步映射到同型号）。
+     * 两条路都在搬现成配置，合成一个入口后，详情页不再有两个名字做着同一件事。
+     */
+    private void showCopyMenu() {
+        SimConfig cfg = UiBackend.config();
+        final SimDevice dev = cfg == null ? null : cfg.findByDid(did);
+        if (dev == null) {
+            Toasts.show(this, "这台设备已不在配置里");
+            return;
+        }
+        Ui.list(this, "复制「" + SimDevice.plainName(dev.name, dev.model) + "」到…",
+                new String[]{"新建副本（整机克隆）", "同步映射到同型号…"},
+                (dialog, which) -> {
+                    if (which == 0) {
+                        cloneThis();
+                    } else if (!DeviceActions.hasHaMap(dev)) {
+                        Toasts.show(this, getString(R.string.msg_no_ha_map));
+                    } else {
+                        Intent i = new Intent(this, DeviceEditActivity.class);
+                        i.putExtra(DeviceEditActivity.EXTRA_DID, dev.did);
+                        i.putExtra(DeviceEditActivity.EXTRA_AUTO_HA_COPY, true);
+                        startActivity(i);
+                    }
+                });
     }
 
     private void cloneThis() {

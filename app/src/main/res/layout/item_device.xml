@@ -34,11 +34,14 @@
         android:textSize="@dimen/text_18"
         android:visibility="gone" />
 
+    <!-- v564：拖拽把手是纯手势面，读屏不该停在这；排序的无障碍替代在长按菜单的「上移/下移」 -->
     <TextView
         android:id="@+id/drag_handle"
         android:layout_width="28dp"
         android:layout_height="48dp"
+        android:contentDescription="@null"
         android:gravity="center"
+        android:importantForAccessibility="no"
         android:text="@string/drag_handle_glyph"
         android:textColor="@color/drag_handle"
         android:textSize="@dimen/text_20" />
