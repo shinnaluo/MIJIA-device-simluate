@@ -261,7 +261,7 @@ public class VoiceRulesPage extends android.content.ContextWrapper {
                         host.runOnUiThread(() -> {
                             if (host.isFinishing() || host.isDestroyed()) return;
                             Toasts.show(this, n > 0
-                                    ? "已清理 " + n + " 条"
+                                    ? "已清理 " + n + " 处失效引用"
                                     : "没有可清理的口令，表可能刚变过");
                             render();
                         });

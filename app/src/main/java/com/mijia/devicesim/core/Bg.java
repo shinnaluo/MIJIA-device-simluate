@@ -58,6 +58,11 @@ public final class Bg {
             if (name != null && !name.isEmpty()) t.setName(name);
             try {
                 r.run();
+            } catch (Throwable e) {
+                // 不兜的话异常直接冒到线程顶层：池里那条线程被回收，日志里只剩一段
+                // 「Uncaught exception」栈，看不出是哪个任务——原来 33 处裸线程也是这样丢的。
+                Log.w("后台任务失败" + (name == null || name.isEmpty() ? "" : "[" + name + "]")
+                        + ": " + e);
             } finally {
                 if (name != null && !name.isEmpty()) t.setName(prev);
             }
@@ -66,6 +71,7 @@ public final class Bg {
 
     /** 当前池里活着的线程数，只给自检/调试用。*/
     public static int poolSize() {
-        return ((java.util.concurrent.ThreadPoolExecutor) POOL).getPoolSize();
+        return POOL instanceof java.util.concurrent.ThreadPoolExecutor
+                ? ((java.util.concurrent.ThreadPoolExecutor) POOL).getPoolSize() : -1;
     }
 }
