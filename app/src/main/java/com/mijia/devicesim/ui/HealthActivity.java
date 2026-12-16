@@ -216,9 +216,13 @@ public class HealthActivity extends SimActivity {
         footer.addView(role);
         Button toOverview = button("打开 HA 映射总览");
         toOverview.setOnClickListener(v -> startActivity(new Intent(this, HaOverviewActivity.class)));
+        // v584：这颗入口原来是 wrap_content 的小药丸，缩在说明卡左下角，点击热区只有标签那么宽，
+        // 和页面上其他整行宽的按钮也不一致。改成整行宽的药丸：左右靠卡片内边距（14dp）内缩，
+        // 上留 8dp、下留与左右同宽的 14dp，高度沿用 pillButton 的 44dp 最小高。
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = Ui.dp(this, Ui.SPACE_SM);
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = Ui.dp(this, Ui.SPACE_M);
+        lp.bottomMargin = footer.getPaddingLeft();   // = 卡片横向内边距 14dp，四边留白成比例
         footer.addView(toOverview, lp);
         root.addView(footer);
 
