@@ -13,12 +13,21 @@ import com.mijia.devicesim.core.Log;
 import com.mijia.devicesim.core.SimConfig;
 import com.mijia.devicesim.core.SimDevice;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.lang.reflect.Method;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import de.robv.android.xposed.XC_MethodHook;
+import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 /**
@@ -64,7 +73,17 @@ public final class ControlCenterStateHook {
     private static final String CL_STATE_REQUEST = "com.xiaomi.smarthome.control.MijiaStateRequest";
     private static final String M_CALL = "call";
 
+    /**
+     * 在线态的真正上游：云端「批量查在线」接口 {@code DeviceApi.getDeviceOnline(Context, Collection, cb)}。
+     * 控制中心、桌面卡片、米家的控制中心页都从这一个响应里读 is_online，所以在这里补假 did
+     * 比只补下游那张表更稳（OS4 卡片模型、SpecStateUpdater 都会跟着拿到在线）。
+     */
+    private static final String CL_DEVICE_API = "com.xiaomi.smarthome.device.api.DeviceApi";
+    private static final String M_GET_ONLINE = "getDeviceOnline";
+
     private static final AtomicBoolean sLogged = new AtomicBoolean();
+    /** 已经包过的回调类，防止同一次会话里反复挂 onSuccess。*/
+    private static final Set<String> sWrapped = ConcurrentHashMap.newKeySet();
 
     private ControlCenterStateHook() {
     }
@@ -74,18 +93,92 @@ public final class ControlCenterStateHook {
 
         int patched = HookSniper.hook(cl, GROUP, CL_DATA_UTILS, new String[]{M_UPDATE_DEVICE},
                 HookSniper.Shape.of(null, "Context", "List", "Map", "Map"), PATCH);
+        int upstream = HookSniper.hook(cl, GROUP, CL_DEVICE_API, new String[]{M_GET_ONLINE},
+                HookSniper.Shape.of(null, "Context", "Collection", null), CLOUD_ONLINE);
         int probed = HookSniper.hookOptional(cl, GROUP, CL_STATE_REQUEST, new String[]{M_CALL},
                 HookSniper.Shape.of("Bundle", "String", "Bundle"), PROBE);
 
-        if (patched > 0) {
-            HookReport.ok(GROUP, "online", "融合设备中心在线态已接管（补 online 表 " + patched + " 处）");
+        if (upstream > 0) {
+            HookReport.ok(GROUP, "online", "云端在线表已接管（假 did 一律按模块里的在线开关回填）");
+        } else if (patched > 0) {
+            HookReport.ok(GROUP, "online", "融合面板在线态已接管（补 online 表 " + patched + " 处）");
         } else {
-            HookReport.skip(GROUP, "online", "没找到 ControlDataUtils 的在线态刷新口，融合面板仍按云端状态显示");
+            HookReport.skip(GROUP, "online", "没找到在线态挂点，融合面板仍按云端状态显示");
         }
         if (probed > 0) {
             HookReport.ok(GROUP, "probe", "控制中心取数入口已打点");
         }
     }
+
+    /**
+     * 云端在线查询的入参回调：在它的 onSuccess 前把假 did 并进 {@code list}。
+     * 响应结构 {@code {"list":[{"did":..,"is_online":1,"name":..}]}}，下游按 did 建表。
+     */
+    private static final XC_MethodHook CLOUD_ONLINE = new XC_MethodHook() {
+        @Override
+        protected void beforeHookedMethod(MethodHookParam param) {
+            try {
+                if (param.args.length < 3 || param.args[2] == null) return;
+                wrapCallback(param.args[2]);
+            } catch (Throwable t) {
+                Log.d(GROUP + " 包在线回调失败（已忽略）：" + t);
+            }
+        }
+    };
+
+    private static void wrapCallback(Object cb) {
+        Class<?> c = cb.getClass();
+        if (!sWrapped.add(c.getName())) return;
+        for (Method m : c.getDeclaredMethods()) {
+            if (!"onSuccess".equals(m.getName()) || m.getParameterCount() != 1) continue;
+            try {
+                XposedBridge.hookMethod(m, MERGE_ONLINE);
+            } catch (Throwable t) {
+                Log.d(GROUP + " 挂 onSuccess 失败：" + m + " " + t);
+            }
+        }
+    }
+
+    private static final XC_MethodHook MERGE_ONLINE = new XC_MethodHook() {
+        @Override
+        protected void beforeHookedMethod(MethodHookParam param) {
+            try {
+                Object arg = param.args.length > 0 ? param.args[0] : null;
+                if (!(arg instanceof JSONObject)) return;
+                JSONObject resp = (JSONObject) arg;
+                JSONArray list = resp.optJSONArray("list");
+                if (list == null) {
+                    list = new JSONArray();
+                    resp.put("list", list);
+                }
+                Set<String> known = new HashSet<>();
+                for (int i = 0; i < list.length(); i++) {
+                    JSONObject o = list.optJSONObject(i);
+                    if (o != null) known.add(o.optString("did"));
+                }
+                SimConfig cfg = ConfigRepository.current();
+                if (cfg == null || cfg.devices == null) return;
+                int added = 0;
+                for (SimDevice d : cfg.devices) {
+                    if (d == null || !d.enabled || d.did == null || d.did.isEmpty()) continue;
+                    if (known.contains(d.did)) {
+                        continue;
+                    }
+                    JSONObject o = new JSONObject();
+                    o.put("did", d.did);
+                    o.put("is_online", d.online ? 1 : 0);
+                    o.put("name", SimDevice.plainName(d.name, d.model));
+                    list.put(o);
+                    added++;
+                }
+                if (added > 0 && sLogged.compareAndSet(false, true)) {
+                    Log.d(GROUP + " 云端在线表补 " + added + " 台假设备");
+                }
+            } catch (Throwable t) {
+                Log.d(GROUP + " 合并在线表失败（已忽略）：" + t);
+            }
+        }
+    };
 
     private static final XC_MethodHook PATCH = new XC_MethodHook() {
         @Override

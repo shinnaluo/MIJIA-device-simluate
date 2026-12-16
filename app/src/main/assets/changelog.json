@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.26.12161404-v586-release",
+    "versionCode": 586,
+    "date": "2026-12-16",
+    "title": "融合设备中心在线态改从云端在线表上游接管（v585 只补下游表，部分设备仍显示离线）",
+    "changes": [
+      "v585 补的是 ControlDataUtils 下游那张表，实测只有部分模拟设备变在线，书房中央空调 / 除醛仪 仍标「设备离线」——说明它们的离线判定没走那张表",
+      "改为在真正的上游动手：hook DeviceApi#getDeviceOnline(Context, Collection, callback)，在回调 onSuccess 拿到云端响应后，把启用中模拟设备的 did 补进 list（is_online 跟模块里的在线开关一致）",
+      "好处是控制中心、桌面卡片、米家自己的控制中心页都从这一个响应取数，OS4 卡片模型与 SpecStateUpdater 也会跟着拿到在线",
+      "v585 的下游补表逻辑保留作兜底：两个挂点任一命中都不会重复补，已存在的 did 直接跳过"
+    ]
+  },
+  {
     "version": "1.26.12161354-v585-release",
     "versionCode": 585,
     "date": "2026-12-16",
