@@ -1,0 +1,153 @@
+/*
+ * Author: Ctrl-Ling
+ * Last Modified By: Ctrl-Ling
+ * Last Modified At: 2026-12-16 13:58:12 +08:00
+ */
+package com.mijia.devicesim.hook;
+
+import android.os.Bundle;
+
+import com.mijia.devicesim.core.ConfigRepository;
+import com.mijia.devicesim.core.HookReport;
+import com.mijia.devicesim.core.Log;
+import com.mijia.devicesim.core.SimConfig;
+import com.mijia.devicesim.core.SimDevice;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import de.robv.android.xposed.XC_MethodHook;
+import de.robv.android.xposed.callbacks.XC_LoadPackage;
+
+/**
+ * 系统「控制中心 → 融合设备中心」里的在线态修正（v585）。
+ *
+ * <p>大白话：模拟设备在米家 App 里在线可用，但下拉控制中心点开「融合设备中心」，
+ * 那几张卡片仍显示<b>离线</b>。原因是融合设备中心根本不看我们在米家主进程里造的
+ * {@code DeviceBean.isOnline} —— 它走的是米家另一条链路：
+ * <pre>
+ * 控制中心（com.miui.home 的融合面板）
+ *   → ContentProvider 调用 content://com.xiaomi.smarthome.control_state
+ *     （{@code MijiaStateProvider}，跑在米家的独立进程 ":widgetControl"）
+ *   → {@code MijiaStateRequest#call(method, extras)}
+ *       · 先用 HomeManager/DeviceManager 拼出 DeviceInfo 列表（假 did 这一层能进，
+ *         因为本模块的设备列表钩子在每个米家进程里都会挂）；
+ *       · 再联网调「设备在线态」接口，拿回 list[{did, is_online, name}]；
+ *       · 最后 {@code ControlDataUtils#OoooOOo(Context, List, Map, Map)} 把
+ *         在线表 / 名字表刷进卡片模型。
+ * </pre>
+ * 假设备是本地造的 did，云端当然不认，在线表里没有它 → 卡片一律按离线渲染。
+ *
+ * <p>所以修法不用碰系统控制中心，也不用新增进程作用域：在米家进程里把这两张表的
+ * 假 did 补齐就行 —— 开启且「在线」的模拟设备写 {@code 1}，关掉在线的写 {@code 0}
+ * （这样「设备设为离线」这个开关在融合设备中心里同样生效，语义和米家 App 一致）。
+ *
+ * <p>只改入参里的两份 Map，不动列表、不动返回值；撞不上类名/方法名时静默降级，
+ * 离线显示退化成今天的样子，不会让真实设备出问题。
+ */
+public final class ControlCenterStateHook {
+
+    private static final String GROUP = "control-center";
+
+    /** 控制中心/融合面板的卡片模型工具类（名字未混淆，Os4 也在这个类里）。*/
+    private static final String CL_DATA_UTILS = "com.xiaomi.smarthome.control.ControlDataUtils";
+    /**
+     * 在线态刷新口：{@code updateChangeDevice(Context, List<DeviceInfo>, Map<did,Integer>, Map<did,String>)}。
+     * 混淆名 {@code OoooOOo}；同名还有一个 {@code (Context, DeviceInfo, Map, Map, rx5)} 的 5 参数重载，
+     * 这里靠 4 参数形状区分。
+     */
+    private static final String M_UPDATE_DEVICE = "OoooOOo";
+
+    /** 控制中心取数入口，只用来打点诊断（不动返回值）。*/
+    private static final String CL_STATE_REQUEST = "com.xiaomi.smarthome.control.MijiaStateRequest";
+    private static final String M_CALL = "call";
+
+    private static final AtomicBoolean sLogged = new AtomicBoolean();
+
+    private ControlCenterStateHook() {
+    }
+
+    public static void install(XC_LoadPackage.LoadPackageParam lpparam) {
+        ClassLoader cl = lpparam.classLoader;
+
+        int patched = HookSniper.hook(cl, GROUP, CL_DATA_UTILS, new String[]{M_UPDATE_DEVICE},
+                HookSniper.Shape.of(null, "Context", "List", "Map", "Map"), PATCH);
+        int probed = HookSniper.hookOptional(cl, GROUP, CL_STATE_REQUEST, new String[]{M_CALL},
+                HookSniper.Shape.of("Bundle", "String", "Bundle"), PROBE);
+
+        if (patched > 0) {
+            HookReport.ok(GROUP, "online", "融合设备中心在线态已接管（补 online 表 " + patched + " 处）");
+        } else {
+            HookReport.skip(GROUP, "online", "没找到 ControlDataUtils 的在线态刷新口，融合面板仍按云端状态显示");
+        }
+        if (probed > 0) {
+            HookReport.ok(GROUP, "probe", "控制中心取数入口已打点");
+        }
+    }
+
+    private static final XC_MethodHook PATCH = new XC_MethodHook() {
+        @Override
+        protected void beforeHookedMethod(MethodHookParam param) {
+            try {
+                Object listObj = param.args.length > 1 ? param.args[1] : null;
+                if (!(listObj instanceof List)) return;
+                if (((List<?>) listObj).isEmpty()) return;
+
+                SimConfig cfg = ConfigRepository.current();
+                if (cfg == null || cfg.devices == null || cfg.devices.isEmpty()) return;
+
+                Map<Object, Object> online = asMap(param.args[2]);
+                Map<Object, Object> names = asMap(param.args[3]);
+                if (online == null) return;
+
+                int added = 0;
+                StringBuilder namesJoined = new StringBuilder();
+                for (SimDevice d : cfg.devices) {
+                    if (d == null || !d.enabled || d.did == null || d.did.isEmpty()) continue;
+                    online.put(d.did, d.online ? 1 : 0);
+                    if (names != null) {
+                        String label = SimDevice.plainName(d.name, d.model);
+                        names.put(d.did, label);
+                        if (namesJoined.length() < 120) {
+                            namesJoined.append(label).append(' ');
+                        }
+                    }
+                    added++;
+                }
+                if (added == 0) return;
+                // 入参可能是 null（调用方按默认空表走），补回新 Map 才算真的生效
+                if (param.args[2] == null) param.args[2] = online;
+                if (param.args[3] == null && names != null) param.args[3] = names;
+
+                if (sLogged.compareAndSet(false, true)) {
+                    Log.d(GROUP + " 融合面板补在线态 " + added + " 台：" + namesJoined.toString().trim());
+                }
+            } catch (Throwable t) {
+                Log.d(GROUP + " 补在线态失败（已忽略）：" + t);
+            }
+        }
+    };
+
+    private static final XC_MethodHook PROBE = new XC_MethodHook() {
+        @Override
+        protected void afterHookedMethod(MethodHookParam param) {
+            try {
+                if (!sLogged.get()) return;
+                Object method = param.args.length > 0 ? param.args[0] : null;
+                Object ret = param.getResult();
+                String keys = ret instanceof Bundle ? ((Bundle) ret).keySet().toString() : "-";
+                Log.d(GROUP + " 控制中心取数 method=" + method + " 返回键=" + keys);
+            } catch (Throwable ignored) {
+                // 纯诊断，出错不打扰业务
+            }
+        }
+    };
+
+    @SuppressWarnings("unchecked")
+    private static Map<Object, Object> asMap(Object o) {
+        if (o instanceof Map) return (Map<Object, Object>) o;
+        return new HashMap<>();
+    }
+}

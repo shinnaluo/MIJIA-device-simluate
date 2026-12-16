@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.26.12161354-v585-release",
+    "versionCode": 585,
+    "date": "2026-12-16",
+    "title": "系统控制中心「融合设备中心」不再把模拟设备显示成离线",
+    "changes": [
+      "查清链路：融合设备中心由「设备互联」(com.milink.service) 把设备清单（DeviceInfo 列表）塞进 Bundle，调米家 content://com.xiaomi.smarthome.control_state（MijiaStateProvider，跑在米家独立进程 :widgetControl），米家再联网查在线态，用 ControlDataUtils 把 is_online / 名字两张表刷进卡片模型",
+      "新增 ControlCenterStateHook：在米家进程里把开启中模拟设备的 did 补进这两张表——在线设备写 1、关掉在线的写 0，融合面板的在线/离线与模块里的「在线」开关保持一致",
+      "只为补表，不改返回结构、不动列表；类名/方法名对不上时直接跳过，真设备与今日行为一致（体检页「钩子命中」里能看到 control-center 这一组）",
+      "顺带在 MijiaStateRequest#call 上留了一条诊断打点：控制中心来取数时，日志里能看到它问的方法名与返回键，便于后续对齐状态字段"
+    ]
+  },
+  {
     "version": "1.26.12160839-v584-release",
     "versionCode": 584,
     "date": "2026-12-16",
