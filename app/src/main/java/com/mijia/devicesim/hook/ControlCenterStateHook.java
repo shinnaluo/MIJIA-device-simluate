@@ -28,6 +28,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
+import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 /**
@@ -81,6 +82,15 @@ public final class ControlCenterStateHook {
     private static final String CL_DEVICE_API = "com.xiaomi.smarthome.device.api.DeviceApi";
     private static final String M_GET_ONLINE = "getDeviceOnline";
 
+    /**
+     * 展开卡片那一层：{@code MiJiaControlViewHostService#onCreateViewByDeviceInfo} 拿到
+     * 单台设备的在线结果后，会直接 {@code Device#toggleOnline(is_online != 0)} 把本地
+     * DeviceBean 的在线标记改掉 —— 云端不认识假 did，于是一展开就变成「设备离线」。
+     * 这里对模拟设备的 did 一律保持模块里的在线开关，别让展开动作把状态改回去。
+     */
+    private static final String CL_DEVICE = "com.xiaomi.smarthome.device.Device";
+    private static final String M_TOGGLE_ONLINE = "toggleOnline";
+
     private static final AtomicBoolean sLogged = new AtomicBoolean();
     /** 已经包过的回调类，防止同一次会话里反复挂 onSuccess。*/
     private static final Set<String> sWrapped = ConcurrentHashMap.newKeySet();
@@ -95,10 +105,14 @@ public final class ControlCenterStateHook {
                 HookSniper.Shape.of(null, "Context", "List", "Map", "Map"), PATCH);
         int upstream = HookSniper.hook(cl, GROUP, CL_DEVICE_API, new String[]{M_GET_ONLINE},
                 HookSniper.Shape.of(null, "Context", "Collection", null), CLOUD_ONLINE);
+        int guard = HookSniper.hook(cl, GROUP, CL_DEVICE, new String[]{M_TOGGLE_ONLINE},
+                HookSniper.Shape.of(null, "boolean"), GUARD_ONLINE);
         int probed = HookSniper.hookOptional(cl, GROUP, CL_STATE_REQUEST, new String[]{M_CALL},
                 HookSniper.Shape.of("Bundle", "String", "Bundle"), PROBE);
 
-        if (upstream > 0) {
+        if (guard > 0) {
+            HookReport.ok(GROUP, "online", "展开卡片不再把模拟设备改成离线（toggleOnline 已守住）");
+        } else if (upstream > 0) {
             HookReport.ok(GROUP, "online", "云端在线表已接管（假 did 一律按模块里的在线开关回填）");
         } else if (patched > 0) {
             HookReport.ok(GROUP, "online", "融合面板在线态已接管（补 online 表 " + patched + " 处）");
@@ -159,26 +173,84 @@ public final class ControlCenterStateHook {
                 SimConfig cfg = ConfigRepository.current();
                 if (cfg == null || cfg.devices == null) return;
                 int added = 0;
+                int fixed = 0;
                 for (SimDevice d : cfg.devices) {
                     if (d == null || !d.enabled || d.did == null || d.did.isEmpty()) continue;
+                    int want = d.online ? 1 : 0;
                     if (known.contains(d.did)) {
+                        // 云端有时会回一条 is_online=0 的占位（设备不存在/不在线），
+                        // 展开卡片只读 list[0]，所以这里必须就地改掉，不能只追加
+                        for (int i = 0; i < list.length(); i++) {
+                            JSONObject o = list.optJSONObject(i);
+                            if (o == null || !d.did.equals(o.optString("did"))) continue;
+                            if (o.optInt("is_online") != want) {
+                                o.put("is_online", want);
+                                fixed++;
+                            }
+                        }
                         continue;
                     }
                     JSONObject o = new JSONObject();
                     o.put("did", d.did);
-                    o.put("is_online", d.online ? 1 : 0);
+                    o.put("is_online", want);
                     o.put("name", SimDevice.plainName(d.name, d.model));
                     list.put(o);
                     added++;
                 }
-                if (added > 0 && sLogged.compareAndSet(false, true)) {
-                    Log.d(GROUP + " 云端在线表补 " + added + " 台假设备");
+                if ((added > 0 || fixed > 0) && sLogged.compareAndSet(false, true)) {
+                    Log.d(GROUP + " 云端在线表补 " + added + " 台 / 纠正 " + fixed + " 台假设备");
                 }
             } catch (Throwable t) {
                 Log.d(GROUP + " 合并在线表失败（已忽略）：" + t);
             }
         }
     };
+
+    /** 守住 DeviceBean 的在线标记：模拟设备一律保持模块里的在线开关。*/
+    private static final XC_MethodHook GUARD_ONLINE = new XC_MethodHook() {
+        @Override
+        protected void beforeHookedMethod(MethodHookParam param) {
+            try {
+                if (param.thisObject == null || param.args.length < 1) return;
+                Object didObj = readDid(param.thisObject);
+                if (!(didObj instanceof String)) return;
+                String did = (String) didObj;
+                if (did.isEmpty()) return;
+                SimDevice d = findDevice(did);
+                if (d == null) return;
+                if (Boolean.TRUE.equals(param.args[0]) != d.online) {
+                    Log.d(GROUP + " toggleOnline(" + param.args[0] + ") 被拦下，按模块设置保持 "
+                            + (d.online ? "在线" : "离线") + "：" + did);
+                }
+                param.args[0] = d.online;
+            } catch (Throwable ignored) {
+                // 读不到 did 就放行，别影响真设备
+            }
+        }
+    };
+
+    private static Object readDid(Object bean) {
+        try {
+            return XposedHelpers.getObjectField(bean, "did");
+        } catch (Throwable ignored) {
+            // 字段名换过，退回 getter
+        }
+        try {
+            Method m = bean.getClass().getMethod("getDid");
+            return m.invoke(bean);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static SimDevice findDevice(String did) {
+        SimConfig cfg = ConfigRepository.current();
+        if (cfg == null || cfg.devices == null) return null;
+        for (SimDevice d : cfg.devices) {
+            if (d != null && did.equals(d.did)) return d;
+        }
+        return null;
+    }
 
     private static final XC_MethodHook PATCH = new XC_MethodHook() {
         @Override

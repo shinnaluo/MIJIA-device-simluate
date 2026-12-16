@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.26.12161424-v587-release",
+    "versionCode": 587,
+    "date": "2026-12-16",
+    "title": "展开融合设备中心卡片不再把模拟设备改成离线",
+    "changes": [
+      "定位到展开动作的代码：米家 MiJiaControlViewHostService 拿到单台设备的在线结果后，会直接 Device#toggleOnline(is_online != 0) 改本地 DeviceBean 的在线标记；云端不认识假 did，所以一展开就变成「设备离线」",
+      "新增 toggleOnline 守卫：did 属于模拟设备时，布尔入参一律换回模块里的「在线」开关，展开/刷新都不会再把状态改掉",
+      "云端在线表合并改为「就地纠正」：以前只追加缺失的 did，云端回的 is_online=0 占位会被原样读走（展开卡片只读 list[0]）；现在已存在的条目也会按模块设置改写",
+      "设备库、真设备、其他进程行为不变，读不到 did 的调用直接放行"
+    ]
+  },
+  {
     "version": "1.26.12161404-v586-release",
     "versionCode": 586,
     "date": "2026-12-16",

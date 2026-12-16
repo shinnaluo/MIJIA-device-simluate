@@ -14,6 +14,7 @@
 
 | 版本 | 日期 | 内容 |
 |---|---|---|
+| v587 | 2026-12-16 | 修「展开卡片就显示设备离线」：`MiJiaControlViewHostService` 拿到单台设备在线结果后直接 `Device#toggleOnline(is_online!=0)`，云端不认假 did 于是被翻成离线 —— 新增 toggleOnline 守卫（模拟设备按模块在线开关保持），并把云端在线表合并改成「就地纠正」已存在的 did 而不是只追加 |
 | v586 | 2026-12-16 | 融合设备中心在线态改从上游接管：hook `DeviceApi#getDeviceOnline` 并把回调 onSuccess 里的响应 list 补上假 did（is_online 跟模块在线开关），控制中心/桌面卡片/米家控制中心页共用这一份响应；v585 的 ControlDataUtils 下游补表保留兜底 |
 | v585 | 2026-12-16 | 融合设备中心（系统控制中心）在线态修正：新增 ControlCenterStateHook，在米家 :widgetControl 进程给开启中的模拟设备补 is_online 表与名字表（在线 1/离线 0），并在 MijiaStateRequest#call 上留诊断打点 |
 | v584 | 2026-12-16 | 体检页「打开 HA 映射总览」改为整行宽长按钮（点击热区从标签宽扩到整行），上下补留白、高度沿用 44dp |
